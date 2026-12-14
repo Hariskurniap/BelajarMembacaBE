@@ -1,0 +1,27 @@
+# Rahasia: berisi password database, jangan pernah di-commit
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Pengujian dan linting
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Log dan cadangan database
+*.log
+*.dump
+*.backup
+
+# Editor dan sistem operasi
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
