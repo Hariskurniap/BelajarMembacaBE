@@ -13,6 +13,8 @@ MAX_ROWS = 10
 MAX_SOURCES = 3
 MAX_TIME_ROWS = 10
 NOT_FLUENT = {"belum": 2, "ragu": 1, "lancar": 0}  # tambahan prioritas ujian
+# Sampai tahap ini materi dipenggal per suku kata (ku-da); sesudahnya per kata atau kalimat.
+SYLLABLE_STAGES = 6
 
 Unit = tuple[str, str]  # (jenis, teks)
 
@@ -31,7 +33,7 @@ def _units(stage: int, text: str, repeats: list[int]) -> dict[Unit, int]:
     parts = split_parts(text)
     for part, count in zip(parts, repeats):
         part = part.strip(".,?!").lower()
-        kind = "huruf" if len(part) == 1 else "suku_kata" if stage <= 5 else "kata"
+        kind = "huruf" if len(part) == 1 else "suku_kata" if stage <= SYLLABLE_STAGES else "kata"
         counts[kind, part] += count
     if len(parts) > 1:
         # bu-ku dan buku adalah kata yang sama.

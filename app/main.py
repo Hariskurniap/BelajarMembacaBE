@@ -1,7 +1,8 @@
 from collections import deque
 from collections.abc import Iterable
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from itertools import zip_longest
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -10,21 +11,37 @@ from sqlalchemy import Row, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from . import security
+from . import arithmetic_api, games_api, school_api, security
+from .arithmetic import STAGE_COUNT as ARITHMETIC_STAGE_COUNT
+from .arithmetic import completes_stage as completes_arithmetic_stage
+from .arithmetic import time_limits as arithmetic_time_limits
 from .curriculum import (
     DEFAULT_TIME_LIMITS,
     PASS_SCORE,
     READY_PERCENT,
     STAGE_BY_NUMBER,
     STAGES,
+    WARM_UP_FROM,
+    load_bank,
+    pick_affix_warm_up,
     pick_exam_items,
+    pick_warm_up,
     stage_items,
+    stage_parts,
 )
-from .database import get_db
+from .database import SessionLocal, get_db, warm_up_pool
+from .deps import owned_child
 from .evaluation import RECENT_READINGS, Evaluation, overlap, reading_times, split_parts
 from .migrate import migrate
-from .models import Attempt, AttemptItem, Child, LoginSession, User
-from .schemas import AttemptIn, AttemptOut, ChildIn, ChildPatch, LoginIn, RegisterIn, UserOut
+from .potential import build_potential
+from .report import Reading, build_report
+from .arithmetic import TOPICS as ARITHMETIC_TOPICS
+from .school import GRADES as SCHOOL_GRADES
+from .school import skill_report as school_skill_report
+from .models import ArithmeticAttempt, Attempt, AttemptItem, Child, GameResult, LoginSession, SchoolAttempt, User
+from .school import UNIT_COUNT as SCHOOL_UNIT_COUNT
+from .school_curriculum import curriculum as school_curriculum
+from .schemas import AttemptIn, AttemptOut, ChildIn, ChildPatch, ItemResult, LoginIn, RegisterIn, UserOut
 
 POINTS = {"lancar": 1.0, "ragu": 0.5, "belum": 0.0}
 PRE_EXAM_LESSON = "pra-ujian"  # semua isinya harus beres sebelum ujian terbuka
@@ -33,10 +50,16 @@ PRE_EXAM_LESSON = "pra-ujian"  # semua isinya harus beres sebelum ujian terbuka
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     migrate()
+    with SessionLocal() as db:
+        load_bank(db)
+    warm_up_pool()
     yield
 
 
-app = FastAPI(title="Belajar Membaca", lifespan=lifespan)
+app = FastAPI(title="Portal Belajar", lifespan=lifespan)
+app.include_router(arithmetic_api.router)
+app.include_router(school_api.router)
+app.include_router(games_api.router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -46,6 +69,12 @@ async def validation_error(_: Request, exc: RequestValidationError):
     if first["type"] == "value_error":
         message = str(first["ctx"]["error"])
     return JSONResponse({"detail": message}, status_code=422)
+
+
+@app.get("/api/school/curriculum")
+def get_school_curriculum():
+    """Dasar pelajaran kelas 1-3: aturan, capaian pembelajaran, dan buku. Bukan data pribadi."""
+    return school_curriculum()
 
 
 # ---------- Akun ----------
@@ -114,21 +143,10 @@ def me(session: LoginSession = Depends(security.current_session), db: Session = 
 
 @app.get("/api/curriculum")
 def curriculum(_: LoginSession = Depends(security.current_session)):
-    return {"pass_score": PASS_SCORE, "stages": STAGES}
+    return {"pass_score": PASS_SCORE, "warm_up_from": WARM_UP_FROM, "stages": STAGES}
 
 
 # ---------- Anak ----------
-
-
-def owned_child(
-    child_id: int,
-    session: LoginSession = Depends(security.current_session),
-    db: Session = Depends(get_db),
-) -> Child:
-    child = db.scalar(select(Child).where(Child.id == child_id, Child.user_id == session.user_id))
-    if not child:
-        raise HTTPException(404, "Data anak tidak ditemukan.")
-    return child
 
 
 def _passed_stages(db: Session, child_ids: list[int]) -> dict[int, set[int]]:
@@ -162,15 +180,22 @@ def _profile(child: Child) -> dict:
         "birth_month": child.birth_month and child.birth_month.strftime("%Y-%m"),
         "gender": child.gender,
         "time_limits": _time_limits(child),
+        "arithmetic_time_limits": arithmetic_time_limits(child.arithmetic_time_limits),
     }
 
 
-def _child_summary(child: Child, passed: set[int], last: datetime | None) -> dict:
+def _child_summary(
+    child: Child, passed: set[int], last: datetime | None, arithmetic_passed: int = 0, school_passed: int = 0
+) -> dict:
     current = next((s["number"] for s in STAGES if s["number"] not in passed), None)
     return {
         **_profile(child),
         "current_stage": current,  # null = semua tahap lulus
         "passed_count": len(passed),
+        "arithmetic_passed": arithmetic_passed,
+        "arithmetic_total": ARITHMETIC_STAGE_COUNT,
+        "school_passed": school_passed,
+        "school_total": SCHOOL_UNIT_COUNT,
         "last_activity": last,
     }
 
@@ -184,15 +209,33 @@ def list_children(
     ).all()
     ids = [c.id for c in children]
     passed = _passed_stages(db, ids)
-    last = {
-        child_id: when
+    last: dict[int, datetime] = {}
+    for table in (Attempt, ArithmeticAttempt, SchoolAttempt, GameResult):
         for child_id, when in db.execute(
-            select(Attempt.child_id, func.max(Attempt.created_at))
-            .where(Attempt.child_id.in_(ids))
-            .group_by(Attempt.child_id)
+            select(table.child_id, func.max(table.created_at))
+            .where(table.child_id.in_(ids))
+            .group_by(table.child_id)
+        ):
+            last[child_id] = max(when, last.get(child_id, when))
+    # Tahap yang dibagi baru lulus setelah ujian bagian terakhirnya lulus.
+    passed_arithmetic = {
+        (child_id, topic, stage)
+        for child_id, topic, stage, section in db.execute(
+            select(ArithmeticAttempt.child_id, ArithmeticAttempt.topic, ArithmeticAttempt.stage, ArithmeticAttempt.section)
+            .where(ArithmeticAttempt.child_id.in_(ids), ArithmeticAttempt.kind == "ujian", ArithmeticAttempt.passed)
+            .distinct()
         )
+        if completes_arithmetic_stage(topic, stage, section)
     }
-    return [_child_summary(c, passed[c.id], last.get(c.id)) for c in children]
+    arithmetic: dict[int, int] = {}
+    for child_id, _, _ in passed_arithmetic:
+        arithmetic[child_id] = arithmetic.get(child_id, 0) + 1
+    school: dict[int, int] = {}
+    for (child_id, _, _), count in school_api.passed_units(db, ids).items():
+        school[child_id] = school.get(child_id, 0) + count
+    return [
+        _child_summary(c, passed[c.id], last.get(c.id), arithmetic.get(c.id, 0), school.get(c.id, 0)) for c in children
+    ]
 
 
 @app.post("/api/children", status_code=201)
@@ -253,7 +296,8 @@ def _slow_ms(readings: Iterable[Row], limit_ms: int) -> int:
     return duration if duration > limit_ms else 0
 
 
-def _is_hard(reading: Row, limit_ms: int) -> bool:
+def _is_hard(reading: Row | ItemResult, limit_ms: int) -> bool:
+    """Belum beres. Harus sama dengan needsAgain di FE/src/pages/Session.jsx."""
     return bool(
         reading.result != "lancar" or any(reading.repeats or ()) or _slow_ms([reading], limit_ms)
     )
@@ -309,6 +353,69 @@ def _durations(db: Session, child: Child) -> Iterable[tuple[str, str, int]]:
     return ((STAGE_BY_NUMBER[stage]["kind"], text, ms) for stage, text, ms in rows)
 
 
+@app.get("/api/children/{child_id}/report")
+def skill_report(child: Child = Depends(owned_child), db: Session = Depends(get_db)):
+    """Rapor kemampuan membaca: kelebihan, yang perlu difokuskan, dan arah perkembangannya."""
+    return _skill_report(db, child)
+
+
+@app.get("/api/children/{child_id}/potential")
+def potential(child: Child = Depends(owned_child), db: Session = Depends(get_db)):
+    """Potensi linguistik dan logika anak, kekurangannya, dan irisan keduanya."""
+    readings = (
+        (row.result, row.repeats, row.duration_ms, _limit_ms(child, STAGE_BY_NUMBER[stage]))
+        for stage, texts in _recent_readings(db, child).items()
+        for recent in texts.values()
+        for row in recent
+    )
+    arithmetic = {topic: arithmetic_api._answers(db, child, topic) for topic in ARITHMETIC_TOPICS}
+    marks = school_api.answer_marks(db, child)
+    school = {
+        (grade, subject): school_skill_report(marks.get((grade, subject), []))
+        for grade, subjects in SCHOOL_GRADES.items()
+        for subject in subjects
+    }
+    games = db.execute(
+        select(GameResult.game, GameResult.level, GameResult.blocks, GameResult.par, GameResult.mistakes)
+        .where(GameResult.child_id == child.id)
+        .order_by(GameResult.id)
+    )
+    games = list(games)
+    activities = sorted(
+        [("membaca", (stage, lesson), at, passed) for stage, lesson, at, passed in db.execute(
+            select(Attempt.stage, Attempt.lesson, Attempt.created_at, Attempt.passed).where(Attempt.child_id == child.id))]
+        + [("aritmatika", (topic, stage, section), at, passed) for topic, stage, section, at, passed in db.execute(
+            select(ArithmeticAttempt.topic, ArithmeticAttempt.stage, ArithmeticAttempt.section, ArithmeticAttempt.created_at,
+                   ArithmeticAttempt.passed).where(ArithmeticAttempt.child_id == child.id))]
+        + [("kelas", (grade, subject, kind, number), at, passed) for grade, subject, kind, number, at, passed in db.execute(
+            select(SchoolAttempt.grade, SchoolAttempt.subject, SchoolAttempt.kind, SchoolAttempt.number, SchoolAttempt.created_at,
+                   SchoolAttempt.passed).where(SchoolAttempt.child_id == child.id))]
+        + [("permainan", (game, level), at, stars == 3) for game, level, at, stars in db.execute(
+            select(GameResult.game, GameResult.level, GameResult.created_at, GameResult.stars).where(GameResult.child_id == child.id))],
+        key=lambda a: a[2],
+    )
+    # Hari dihitung menurut waktu Indonesia bagian barat, bukan UTC.
+    wib = timezone(timedelta(hours=7))
+    activities = [(area, unit, at.astimezone(wib), passed) for area, unit, at, passed in activities]
+    return build_potential(readings, _skill_report(db, child), arithmetic, school, games, activities, datetime.now(wib).date())
+
+
+def _skill_report(db: Session, child: Child) -> dict:
+    rows = db.execute(
+        select(
+            Attempt.stage, Attempt.created_at, AttemptItem.text, AttemptItem.repeats, AttemptItem.checks
+        )
+        .join(AttemptItem, AttemptItem.attempt_id == Attempt.id)
+        .where(Attempt.child_id == child.id, AttemptItem.checks.is_not(None))
+        .order_by(AttemptItem.id)
+    )
+    readings = (
+        Reading(stage, STAGE_BY_NUMBER[stage]["kind"], created_at, text, repeats, checks)
+        for stage, created_at, text, repeats, checks in rows
+    )
+    return build_report(readings, _time_limits(child), datetime.now(timezone.utc))
+
+
 @app.get("/api/children/{child_id}/reading-times")
 def times(child: Child = Depends(owned_child), db: Session = Depends(get_db)):
     """Huruf, suku kata, kata, dan kalimat yang paling lama dibaca."""
@@ -337,6 +444,13 @@ def progress(child: Child = Depends(owned_child), db: Session = Depends(get_db))
         )
     }
     passed = _passed_stages(db, [child.id])[child.id]
+    passed_lessons: dict[int, set[str]] = {}
+    for stage_number, lesson in db.execute(
+        select(Attempt.stage, Attempt.lesson)
+        .where(Attempt.child_id == child.id, Attempt.kind == "latihan", Attempt.passed)
+        .distinct()
+    ):
+        passed_lessons.setdefault(stage_number, set()).add(lesson)
 
     stages = []
     for stage in STAGES:
@@ -364,6 +478,9 @@ def progress(child: Child = Depends(owned_child), db: Session = Depends(get_db))
                 "practice_count": counts.get((number, "latihan"), (0, None))[0],
                 "exam_count": exam_count,
                 "exam_best": exam_best,
+                "passed_lessons": [
+                    x["id"] for x in stage["lessons"] if x["id"] in passed_lessons.get(number, ())
+                ],
                 "results": {t: r.result for t, r in known.items()},
                 "slow_ms": limit_ms,
                 "pre_exam": pre_exam,
@@ -382,12 +499,59 @@ def _open_stage(number: int, child: Child, db: Session) -> dict:
     return stage
 
 
-def _require_pre_exam(stage: dict, readings: dict[str, deque[Row]], child: Child) -> None:
+def _pre_exam_left(stage: dict, child: Child, db: Session, readings: dict[str, deque[Row]] | None = None) -> int:
     items = set(stage_items(stage))
+    if readings is None:
+        readings = _recent_readings(db, child).get(stage["number"], {})
     latest = [r[-1] for t, r in readings.items() if t in items]
-    left = len(_pre_exam(latest, _limit_ms(child, stage)))
+    return len(_pre_exam(latest, _limit_ms(child, stage)))
+
+
+def _require_pre_exam(stage: dict, child: Child, db: Session, readings: dict[str, deque[Row]] | None = None) -> None:
+    left = _pre_exam_left(stage, child, db, readings)
     if left:
         raise HTTPException(409, f"Ujian terbuka setelah pra ujian lulus. Masih ada {left} materi.")
+
+
+def _affix_warm_up(stage: dict, lesson: str | None, child: Child, db: Session) -> list[dict]:
+    """Pemanasan tahap imbuhan dari soal bagian latihan yang akan dibuka."""
+    items = stage_items(stage)
+    readings = _recent_readings(db, child).get(stage["number"], {})
+    limit_ms = _limit_ms(child, stage)
+    hard = {t for t, r in readings.items() if _is_hard(r[-1], limit_ms)}
+    if lesson == PRE_EXAM_LESSON:
+        items = [t for t in items if t in hard] or items
+    elif lesson is not None:
+        items = next((x["items"] for x in stage["lessons"] if x["id"] == lesson), None)
+        if items is None:
+            raise HTTPException(404, "Bagian latihan tidak ditemukan.")
+    return pick_affix_warm_up(items, stage_parts(stage), hard)
+
+
+@app.get("/api/children/{child_id}/warm-up")
+def warm_up(
+    child: Child = Depends(owned_child),
+    db: Session = Depends(get_db),
+    stage: int | None = None,
+    lesson: str | None = None,
+):
+    """Pemanasan sebelum latihan. Tidak ada yang dicatat.
+
+    Tahap imbuhan: contoh kata berimbuhan, lalu kata dasar soal yang akan muncul beserta imbuhannya.
+    Tahap lain: huruf dan suku kata yang sering diulang atau lama dibaca.
+    """
+    if stage is not None and stage_parts(_open_stage(stage, child, db)):
+        return {"items": _affix_warm_up(STAGE_BY_NUMBER[stage], lesson, child, db)}
+    repeated = _evaluate(db, child).report()
+    timed = reading_times(_durations(db, child))
+    limits = _time_limits(child)
+    hard = {}
+    for kind in ("huruf", "suku_kata"):
+        often = [r["text"] for r in repeated[kind]]
+        slow = [r["text"] for r in timed[kind] if r["average_ms"] > 1000 * limits[kind]]
+        # Bergiliran, supaya keduanya terwakili.
+        hard[kind] = [text for pair in zip_longest(often, slow) for text in pair if text]
+    return {"items": pick_warm_up(hard)}
 
 
 @app.get("/api/children/{child_id}/stages/{number}/exam")
@@ -395,7 +559,7 @@ def exam_questions(number: int, child: Child = Depends(owned_child), db: Session
     """Soal ujian, mengutamakan materi yang paling lama dibaca, lalu yang sering diulang atau belum lancar."""
     stage = _open_stage(number, child, db)
     readings = _recent_readings(db, child).get(number, {})
-    _require_pre_exam(stage, readings, child)
+    _require_pre_exam(stage, child, db, readings)
     evaluated = _evaluate(db, child)
     limit_ms = _limit_ms(child, stage)
     priority = {}
@@ -408,6 +572,32 @@ def exam_questions(number: int, child: Child = Depends(owned_child), db: Session
         if any(rank):
             priority[text] = rank
     return {"items": pick_exam_items(stage, priority), "slow_ms": limit_ms}
+
+
+def _check_marks(item: ItemResult, limit_ms: int) -> None:
+    """Tanda tepat harus masuk akal, dan lancar hanya bisa didapat dari tanda tepat.
+
+    Lancar berarti setiap bagian ditandai tepat secara berurutan, tidak ada yang diulang,
+    dan semuanya selesai dalam batas waktu. Tidak ada jalan pintas untuk menilai lancar.
+    """
+    parts = len(split_parts(item.text))
+    checks = item.checks
+    if checks is not None:
+        if len(checks) != parts:
+            raise HTTPException(422, "Jumlah tanda tepat tidak sesuai dengan materinya.")
+        if any(c is not None and n for c, n in zip(checks, item.repeats or [0] * parts)):
+            raise HTTPException(422, "Bagian yang diulang tidak bisa ditandai tepat.")
+        marked = [c for c in checks if c is not None]
+        if marked != sorted(marked):
+            raise HTTPException(422, "Tanda tepat harus berurutan dari kiri ke kanan.")
+        if item.duration_ms is not None and any(c > item.duration_ms for c in marked):
+            raise HTTPException(422, "Tanda tepat tidak boleh melewati waktu baca.")
+    if item.result != "lancar":
+        return
+    if checks is None or None in checks:
+        raise HTTPException(422, "Lancar hanya bisa didapat bila semua bagian ditandai tepat.")
+    if item.duration_ms is None or item.duration_ms > limit_ms:
+        raise HTTPException(422, "Bacaan yang melewati batas waktu tidak bisa dinilai lancar.")
 
 
 @app.post("/api/children/{child_id}/attempts", response_model=AttemptOut, status_code=201)
@@ -425,22 +615,37 @@ def save_attempt(
         allowed = set(stage_items(stage))
         if len(texts) != stage["exam_size"]:
             raise HTTPException(422, "Semua soal ujian harus dinilai.")
-        _require_pre_exam(stage, _recent_readings(db, child).get(data.stage, {}), child)
+        _require_pre_exam(stage, child, db)
     elif lesson == PRE_EXAM_LESSON:
         allowed = set(stage_items(stage))
     else:
         allowed = next((set(x["items"]) for x in stage["lessons"] if x["id"] == lesson), None)
         if allowed is None:
             raise HTTPException(404, "Bagian latihan tidak ditemukan.")
-    if len(set(texts)) != len(texts) or not set(texts) <= allowed:
+    # Latihan boleh memuat materi yang sama beberapa kali, urut dari bacaan pertama.
+    duplicated = data.kind == "ujian" and len(set(texts)) != len(texts)
+    if duplicated or not set(texts) <= allowed:
         raise HTTPException(422, "Materi yang dinilai tidak sesuai dengan tahap ini.")
 
     if any(i.repeats is not None and len(i.repeats) != len(split_parts(i.text)) for i in data.items):
         raise HTTPException(422, "Jumlah pengulangan tidak sesuai dengan materinya.")
     if any(i.result == "lancar" and any(i.repeats or ()) for i in data.items):
         raise HTTPException(422, "Materi yang diulang tidak bisa dinilai lancar.")
+    limit_ms = _limit_ms(child, stage)
+    for i in data.items:
+        _check_marks(i, limit_ms)
 
-    exact = 100 * sum(POINTS[i.result] for i in data.items) / len(data.items)
+    # Nilai memakai bacaan pertama, supaya membaca ulang tidak menutupi kesulitannya.
+    first: dict[str, ItemResult] = {}
+    for i in data.items:
+        first.setdefault(i.text, i)
+    exact = 100 * sum(POINTS[i.result] for i in first.values()) / len(first)
+    if data.kind == "ujian":
+        passed = exact >= PASS_SCORE
+    else:
+        # Semua materi harus dibaca, dan bacaan terakhirnya harus bersih.
+        latest = {i.text: i for i in data.items}
+        passed = set(texts) == allowed and not any(_is_hard(i, limit_ms) for i in latest.values())
     attempt = Attempt(
         child_id=child.id,
         login_session_id=session.id,
@@ -448,11 +653,14 @@ def save_attempt(
         kind=data.kind,
         lesson=lesson,
         score=int(exact),  # dibulatkan ke bawah agar 79,9 tidak tampil sebagai 80
-        passed=exact >= PASS_SCORE,
+        passed=passed,
         note=data.note,
         items=[AttemptItem(**i.model_dump()) for i in data.items],
     )
     db.add(attempt)
+    if lesson == PRE_EXAM_LESSON:
+        db.flush()
+        attempt.passed = not _pre_exam_left(stage, child, db)
     db.commit()
     return attempt
 
@@ -477,3 +685,4 @@ def history(
     if before is not None:
         query = query.where(Attempt.id < before)
     return db.scalars(query).all()
+

@@ -3,19 +3,26 @@
 Tidak ada data tes yang tersimpan dan data asli tidak berubah.
 """
 
+import os
+
+os.environ["REST_API"] = "true"  # tes lama memakai endpoint REST; harus sebelum app diimpor
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app import security
-from app.database import engine, get_db
-from app.main import app
+from app.curriculum import load_bank
+from app.database import SessionLocal, engine, get_db
+from app.server import app
 from app.migrate import migrate
 
 
 @pytest.fixture(scope="session", autouse=True)
 def migrated():
     migrate()
+    with SessionLocal() as db:
+        load_bank(db)
 
 
 @pytest.fixture(autouse=True)

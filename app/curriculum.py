@@ -1,4 +1,5 @@
-"""Materi belajar. Ubah atau tambah materi cukup di file ini.
+"""Materi belajar. Ubah atau tambah materi cukup di file ini, kecuali tahap yang materinya
+disimpan di database (lihat reading_bank.py): tahap itu dibuat dengan logika kombinasi.
 
 Tanda "-" di dalam materi adalah pemisah suku kata (dipakai untuk pewarnaan di layar).
 Teks materi harus unik di dalam satu tahap karena menjadi kunci catatan kelancaran.
@@ -6,9 +7,15 @@ Teks materi harus unik di dalam satu tahap karena menjadi kunci catatan kelancar
 
 import random
 
-PASS_SCORE = 80  # nilai minimal lulus ujian
+from sqlalchemy.orm import Session
+
+from . import reading_bank
+
+PASS_SCORE = 100  # ujian hanya lulus bila semua soal lancar; yang diulang tidak bisa dinilai lancar
 READY_PERCENT = 80  # persen materi lancar sebelum ujian disarankan
 MAX_HARD_ITEMS = 10  # soal ujian yang boleh diambil dari materi yang lama dibaca atau sering diulang
+WARM_UP_FROM = 3  # mulai tahap ini, latihan didahului pemanasan
+WARM_UP_SIZE = 4  # banyaknya huruf, dan banyaknya suku kata, dalam satu pemanasan
 # Batas waktu membaca (detik) bila orang tua belum mengaturnya di Data anak.
 # Dibaca lebih lama dari ini = masuk pra ujian.
 DEFAULT_TIME_LIMITS = {"huruf": 5, "suku_kata": 10, "kata": 10, "kalimat": 15}
@@ -54,6 +61,7 @@ STAGES = [
             _bagian("mnp", "m, n, p", _suku("mnp")),
             _bagian("rst", "r, s, t", _suku("rst")),
             _bagian("wyz", "w, y, z", _suku("wyz")),
+            _bagian("qvx", "q, v, x", _suku("qvx")),
         ],
     },
     {
@@ -62,32 +70,44 @@ STAGES = [
         "title": "Merangkai dua suku kata",
         "example": "ba-ca",
         "description": "Menyambung dua suku kata, misalnya ba-ca menjadi baca.",
-        "tip": "Setelah anak membaca per suku kata, minta ia mengulang lebih cepat tanpa jeda: ba-ca, baca.",
+        "tip": "Setelah anak membaca per suku kata, minta ia mengulang lebih cepat tanpa jeda: ba-ca, baca. Banyak latihan di sini sengaja bukan kata sungguhan, misalnya fa-ja, supaya anak benar-benar merangkai bunyi, bukan menebak kata yang sudah ia hafal.",
         "exam_size": 15,
+        # Dari database. Isi bawaan ini hanya dipakai sampai load_bank() dijalankan.
         "lessons": [
-            _bagian("kembar", "Suku kata kembar", "ma-ma pa-pa ku-ku gi-gi pi-pi su-su da-da cu-cu"),
-            _bagian("vokal-a", "Semua vokal a", "ba-ca ma-ta ka-ca na-ma ra-ja sa-wa ra-sa la-ma"),
-            _bagian("campur-1", "Vokal campuran 1", "bo-la bu-ku ba-ju me-ja ku-da sa-pi to-pi ro-ti"),
-            _bagian("campur-2", "Vokal campuran 2", "ka-ki gu-la ru-sa pa-di la-gu ka-yu bi-ru du-ri"),
+            {"id": x["code"], "title": x["title"], "section": x["section"], "items": x["items"]}
+            for x in reading_bank.stage_3_lessons()
         ],
     },
     {
         "number": 4,
         "kind": "kata",
-        "title": "Suku kata berakhiran konsonan",
-        "example": "ma-kan",
-        "description": "Membaca suku kata yang ditutup konsonan, misalnya kan pada ma-kan.",
-        "tip": "Tutup huruf terakhirnya dengan jari: baca “ma-ka” dulu, lalu buka huruf n menjadi “ma-kan”.",
+        "title": "Merangkai tiga suku kata",
+        "example": "ke-pa-la",
+        "description": "Menyambung tiga suku kata menjadi kata sehari-hari, misalnya ke-pa-la menjadi kepala.",
+        "tip": "Sama seperti tahap 3: baca per suku kata, lalu ulangi lebih cepat tanpa jeda. Semua katanya kata sehari-hari, jadi tanyakan artinya, misalnya “Kepala ada di mana?”",
         "exam_size": 15,
+        # Dari database. Isi bawaan ini hanya dipakai sampai load_bank() dijalankan.
         "lessons": [
-            _bagian("akhir-n", "Akhiran n", "ma-kan i-kan hu-jan bu-lan ko-ran ja-lan ta-man a-wan"),
-            _bagian("akhir-mrs", "Akhiran m, r, s", "mi-num ma-lam a-yam ti-dur te-lur ku-mis ka-pas be-ras"),
-            _bagian("akhir-lain", "Akhiran h, k, l, p, t", "ru-mah me-rah lo-bak bo-tol ka-pal a-tap se-mut o-bat"),
-            _bagian("tengah", "Konsonan di tengah", "pin-tu lam-pu ban-tal kur-si gar-pu man-di tem-pat sum-pit"),
+            {"id": x["code"], "title": x["title"], "section": x["section"], "items": x["items"]}
+            for x in reading_bank.three_syllable_lessons()
         ],
     },
     {
         "number": 5,
+        "kind": "kata",
+        "title": "Imbuhan",
+        "example": "mem-ba-ca",
+        "description": "Membaca kata berimbuhan: awalan, sisipan, akhiran, dan konfiks (awalan dan akhiran sekaligus).",
+        "tip": "Tunjuk kata dasarnya dulu, misalnya “baca”, lalu baca bersama imbuhannya: “mem-ba-ca”. Ingatkan bahwa huruf pertama kata dasar kadang luluh: sapu menjadi me-nya-pu.",
+        "exam_size": 15,
+        # Dari database. Isi bawaan ini hanya dipakai sampai load_bank() dijalankan.
+        "lessons": [
+            {"id": x["code"], "title": x["title"], "section": x["section"], "items": x["items"], "parts": x["parts"]}
+            for x in reading_bank.affix_lessons()
+        ],
+    },
+    {
+        "number": 6,
         "kind": "kata",
         "title": "Akhiran ng dan imbuhan",
         "example": "bu-rung",
@@ -102,7 +122,7 @@ STAGES = [
         ],
     },
     {
-        "number": 6,
+        "number": 7,
         "kind": "kata",
         "title": "Membaca satu kata",
         "example": "bunga",
@@ -117,7 +137,7 @@ STAGES = [
         ],
     },
     {
-        "number": 7,
+        "number": 8,
         "kind": "kalimat",
         "title": "Membaca satu kalimat",
         "example": "Ini buku.",
@@ -135,8 +155,59 @@ STAGES = [
 STAGE_BY_NUMBER = {s["number"]: s for s in STAGES}
 
 
+def load_bank(db: Session) -> None:
+    """Ganti bagian latihan dengan isi bank soal di database, untuk tahap yang punya isinya."""
+    for number, lessons in reading_bank.load(db).items():
+        STAGE_BY_NUMBER[number]["lessons"] = lessons
+
+
 def stage_items(stage: dict) -> list[str]:
     return [item for lesson in stage["lessons"] for item in lesson["items"]]
+
+
+def pick_warm_up(hard: dict[str, list[str]]) -> list[str]:
+    """Huruf lalu suku kata untuk pemanasan; yang paling sulit didahulukan.
+
+    Bila yang sulit kurang dari WARM_UP_SIZE, sisanya huruf vokal dan suku kata tahap 2 secara acak.
+    """
+    easy = {"huruf": STAGES[0]["lessons"][0]["items"], "suku_kata": stage_items(STAGES[1])}
+    picked = []
+    for kind, items in easy.items():
+        chosen = list(dict.fromkeys([*hard[kind], *random.sample(items, len(items))]))[:WARM_UP_SIZE]
+        picked += random.sample(chosen, len(chosen))
+    return picked
+
+
+def stage_parts(stage: dict) -> dict[str, dict]:
+    """Kata dasar dan imbuhan tiap materi; kosong bila tahap ini bukan tahap imbuhan."""
+    return {t: x for lesson in stage["lessons"] for t, x in lesson.get("parts", {}).items() if x.get("base")}
+
+
+def pick_affix_warm_up(items: list[str], parts: dict[str, dict], hard: set[str]) -> list[dict]:
+    """Pemanasan tahap imbuhan, menggambarkan soal yang akan muncul.
+
+    Kartu pertama contoh utuh (ba-ca + me- = mem-ba-ca), diambil dari materi yang sudah mudah.
+    Sesudahnya WARM_UP_SIZE kata dasar dari soal yang akan dibaca, beserta imbuhan yang nanti
+    dipasang. Yang sulit didahulukan, lalu imbuhan dan kata dasar yang berbeda-beda.
+    """
+    known = [t for t in random.sample(items, len(items)) if t in parts]
+    if not known:
+        return []
+    example = next((t for t in known if t not in hard), known[0])
+    rest = sorted((t for t in known if t != example), key=lambda t: t not in hard)
+    chosen, affixes, bases = [], {parts[example]["affix"]}, {parts[example]["base"]}
+    for fresh_only in (True, False):
+        for t in rest:
+            x = parts[t]
+            if len(chosen) == WARM_UP_SIZE or t in chosen or x["base"] in bases:
+                continue
+            if fresh_only and x["affix"] in affixes and t not in hard:
+                continue
+            chosen.append(t)
+            affixes.add(x["affix"])
+            bases.add(x["base"])
+    first = {"text": parts[example]["base"], "affix": parts[example]["affix"], "word": example}
+    return [first, *({"text": parts[t]["base"], "affix": parts[t]["affix"]} for t in chosen)]
 
 
 def pick_exam_items(stage: dict, priority: dict | None = None) -> list[str]:

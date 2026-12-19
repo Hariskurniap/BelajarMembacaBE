@@ -1,0 +1,118 @@
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from . import security
+from .database import get_db
+from .deps import owned_child
+from .games import GAMES, GRID_GAMES, catalog, par, pattern_questions, pattern_stars, play, stars
+from .models import Child, GameResult, LoginSession
+from .schemas import GameResultIn
+
+router = APIRouter(prefix="/api/children/{child_id}/games")
+
+
+def _best(db: Session, child: Child, game: str) -> dict[int, int]:
+    """Bintang terbaik per level yang sudah selesai."""
+    return dict(
+        db.execute(
+            select(GameResult.level, func.max(GameResult.stars))
+            .where(GameResult.child_id == child.id, GameResult.game == game)
+            .group_by(GameResult.level)
+        ).all()
+    )
+
+
+def _progress(db: Session, child: Child, game: str) -> dict:
+    best = _best(db, child, game)
+    # Level terbuka berurutan: yang pertama, dan satu sesudah level terjauh yang sudah selesai.
+    unlocked = min(max(best, default=0) + 1, len(GAMES[game]["levels"]))
+    return {**catalog(game), "best": best, "unlocked": unlocked}
+
+
+@router.get("")
+def games(child: Child = Depends(owned_child), db: Session = Depends(get_db)):
+    """Semua permainan beserta level yang sudah selesai dan bintangnya."""
+    return {"games": [_progress(db, child, game) for game in GAMES]}
+
+
+@router.post("/{game}/results", status_code=201)
+def save_result(
+    game: str,
+    data: GameResultIn,
+    child: Child = Depends(owned_child),
+    session: LoginSession = Depends(security.current_session),
+    db: Session = Depends(get_db),
+):
+    if game not in GAMES or not 1 <= data.level <= len(GAMES[game]["levels"]):
+        raise HTTPException(404, "Level tidak ditemukan.")
+    if data.level > _progress(db, child, game)["unlocked"]:
+        raise HTTPException(409, f"Level {data.level} terbuka setelah level {data.level - 1} selesai.")
+    if game in GRID_GAMES:
+        if not data.moves:
+            raise HTTPException(422, "Belum ada langkah.")
+        result = play(GAMES[game]["levels"][data.level - 1], data.moves)
+        if not result["ok"]:
+            raise HTTPException(422, "Langkahnya belum menyelesaikan level ini.")
+        steps, best, mistakes = result["steps"], par(data.level, game), result["bumps"]
+        earned = stars(data.level, steps, game)
+    else:
+        questions = pattern_questions(data.level)
+        if not data.answers or len(data.answers) != len(questions):
+            raise HTTPException(422, "Semua soal harus dijawab.")
+        steps = best = len(questions)
+        mistakes = sum(given != str(q["answer"]) for given, q in zip(data.answers, questions))
+        earned = pattern_stars(mistakes)
+    db.add(
+        GameResult(
+            child_id=child.id,
+            login_session_id=session.id,
+            game=game,
+            level=data.level,
+            blocks=steps,
+            par=best,
+            mistakes=mistakes,
+            duration_ms=data.duration_ms,
+            first_ms=min(data.first_ms, data.duration_ms),
+            stars=earned,
+        )
+    )
+    db.commit()
+    progress = _progress(db, child, game)
+    following = data.level + 1 if data.level < len(GAMES[game]["levels"]) else None
+    return {
+        "stars": earned,
+        "best": progress["best"][data.level],
+        "next_level": following,
+        "unlocked": progress["unlocked"],
+        "steps": steps,
+        "par": best,
+        "mistakes": mistakes,
+    }
+
+
+@router.get("/results")
+def results(
+    child: Child = Depends(owned_child),
+    db: Session = Depends(get_db),
+    game: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+):
+    """Hasil permainan terbaru, untuk melihat perkembangan logika dan kecepatan mengambil keputusan."""
+    query = select(GameResult).where(GameResult.child_id == child.id).order_by(GameResult.id.desc()).limit(limit)
+    if game:
+        query = query.where(GameResult.game == game)
+    return [
+        {
+            "game": r.game,
+            "level": r.level,
+            "steps": r.blocks,
+            "par": r.par,
+            "mistakes": r.mistakes,
+            "duration_ms": r.duration_ms,
+            "first_ms": r.first_ms,
+            "stars": r.stars,
+            "created_at": r.created_at,
+        }
+        for r in db.scalars(query)
+    ]

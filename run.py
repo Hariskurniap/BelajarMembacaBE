@@ -2,6 +2,8 @@
 
     py run.py                          siapkan paket, migrasi database, lalu jalankan server
     py run.py migrasi "tambah umur"    buat file migrasi setelah mengubah app/models.py
+    py run.py proto                    buat ulang kode gRPC setelah mengubah app/rpc/belajar.proto
+                                       (FE: npm run proto di folder BelajarMembacaFE)
 """
 
 import os
@@ -32,9 +34,31 @@ def prepare() -> None:
         installed.write_text(wanted, encoding="utf-8")
 
 
+def generate_proto() -> None:
+    """Tulis ulang app/rpc/belajar_pb2.py, belajar_pb2.pyi, dan belajar_connect.py dari belajar.proto."""
+    subprocess.run(
+        [str(PYTHON), "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", "requirements-dev.txt"],
+        check=True,
+    )
+    plugin = VENV / ("Scripts/protoc-gen-connect-python.exe" if os.name == "nt" else "bin/protoc-gen-connect-python")
+    subprocess.run(
+        [
+            str(PYTHON), "-m", "grpc_tools.protoc", "-I", ".",
+            "--python_out=.", "--pyi_out=.", "--connect-python_out=.",
+            f"--plugin=protoc-gen-connect-python={plugin}",
+            "app/rpc/belajar.proto",
+        ],
+        check=True,
+    )
+
+
 def main() -> None:
     os.chdir(ROOT)
     args = sys.argv[1:]
+    if args == ["proto"]:
+        generate_proto()
+        print("Kode gRPC dibuat di app/rpc. Jalankan juga: npm run proto di folder BelajarMembacaFE")
+        return
     if args and (args[0] != "migrasi" or len(args) != 2):
         sys.exit(__doc__)
 
@@ -47,8 +71,8 @@ def main() -> None:
 
     import uvicorn
 
-    print(f"Backend: http://localhost:{PORT}  (dokumentasi API: /docs)", flush=True)
-    uvicorn.run("app.main:app", port=PORT, reload=True, reload_dirs=["app", "migrations"])
+    print(f"Backend: http://localhost:{PORT}  (gRPC untuk FE di /rpc)", flush=True)
+    uvicorn.run("app.server:app", port=PORT, reload=True, reload_dirs=["app", "migrations"])
 
 
 if __name__ == "__main__":

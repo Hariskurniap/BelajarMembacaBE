@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field
 
+from .arithmetic import DEFAULT_TIME_LIMITS as ARITHMETIC_TIME_LIMITS
+
 
 def _email(value: str) -> str:
     value = value.strip().lower()
@@ -79,6 +81,12 @@ def _seconds(value: object) -> int:
 Seconds = Annotated[int, BeforeValidator(_seconds)]
 
 
+def _arithmetic_limits(value: dict[str, int] | None) -> dict[str, int] | None:
+    if value is not None and value.keys() != ARITHMETIC_TIME_LIMITS.keys():
+        raise ValueError("Batas waktu harus diisi untuk semua tahap aritmatika.")
+    return value
+
+
 class TimeLimits(BaseModel):
     huruf: Seconds
     suku_kata: Seconds
@@ -91,6 +99,7 @@ class ChildPatch(ChildProfile):
 
     name: Annotated[str, AfterValidator(_name)] = ""
     time_limits: TimeLimits | None = None  # null = kembali ke bawaan
+    arithmetic_time_limits: Annotated[dict[str, Seconds] | None, AfterValidator(_arithmetic_limits)] = None
 
 
 class ItemResult(BaseModel):
@@ -99,13 +108,16 @@ class ItemResult(BaseModel):
     result: Literal["lancar", "ragu", "belum"]
     repeats: list[Annotated[int, Field(ge=0, le=99)]] | None = None
     duration_ms: int | None = Field(default=None, ge=0, le=3_600_000)
+    # Milidetik saat tiap bagian ditandai tepat; None = bagian itu tidak ditandai.
+    checks: list[Annotated[int, Field(ge=0, le=3_600_000)] | None] | None = None
+    undos: int | None = Field(default=None, ge=0, le=999)  # hitungan pengulangan yang dibatalkan
 
 
 class AttemptIn(BaseModel):
     stage: int
     kind: Literal["latihan", "ujian"]
     lesson: str | None = None
-    items: list[ItemResult] = Field(min_length=1, max_length=200)
+    items: list[ItemResult] = Field(min_length=1, max_length=1000)  # latihan memuat bacaan ulang
     note: Annotated[str, AfterValidator(_note)] = ""
 
 
@@ -120,3 +132,94 @@ class AttemptOut(BaseModel):
     note: str
     created_at: datetime
     items: list[ItemResult]
+
+
+class ArithmeticItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    a: int
+    b: int
+    answer: int = Field(ge=0, le=1000)
+    duration_ms: int = Field(ge=0, le=3_600_000)
+    form: Literal["hasil", "terbalik", "kanan", "kiri", "gambar", "cerita", "bersusun", "nama", "hitung", "urutan"] = "hasil"
+
+
+class ArithmeticAttemptIn(BaseModel):
+    topic: str
+    stage: int
+    section: int = 0
+    kind: Literal["latihan", "ujian"]
+    items: list[ArithmeticItem] = Field(min_length=1, max_length=1000)  # latihan memuat soal yang diulang
+
+
+class ArithmeticAttemptOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    topic: str
+    stage: int
+    section: int
+    kind: str
+    score: int
+    passed: bool
+    created_at: datetime
+    items: list[ArithmeticItem]
+
+
+class ArithmeticSaved(BaseModel):
+    attempt: ArithmeticAttemptOut
+    can_exam: bool
+    next: dict[str, int] | None  # tahap dan bagian berikutnya bila sudah terbuka: {"stage": 1, "section": 2}
+    next_stage: int | None  # tahap berikutnya bila sudah terbuka
+
+
+class SchoolItemIn(BaseModel):
+    id: str = Field(max_length=12)
+    answer: str = Field(max_length=200)
+    duration_ms: int = Field(ge=0, le=3_600_000)
+
+
+class SchoolAttemptIn(BaseModel):
+    grade: int
+    subject: str
+    kind: Literal["latihan", "tes", "semester"]
+    number: int
+    items: list[SchoolItemIn] = Field(min_length=1, max_length=1000)  # latihan memuat soal yang diulang
+
+
+class SchoolItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    unit: int
+    prompt: str
+    picture: str | None
+    answer: str
+    right_answer: str
+    duration_ms: int
+
+
+class SchoolAttemptOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    grade: int
+    subject: str
+    kind: str
+    number: int
+    score: int
+    passed: bool
+    created_at: datetime
+    items: list[SchoolItemOut]
+
+
+class SchoolSaved(BaseModel):
+    attempt: SchoolAttemptOut
+    band: str
+    weak: list[str]  # bagian yang ada salahnya di sesi ini
+    can_test: bool
+    next_unit: int | None  # unit berikutnya bila sudah terbuka
+    open_semester: int | None  # tes semester yang baru saja terbuka
+
+
+class GameResultIn(BaseModel):
+    level: int
+    moves: list[Literal["atas", "bawah", "kiri", "kanan"]] | None = Field(default=None, min_length=1, max_length=500)  # kelinci
+    answers: list[str] | None = Field(default=None, max_length=20)  # pola: jawaban pertama tiap soal
+    duration_ms: int = Field(ge=0, le=3_600_000)  # dari tampil sampai selesai
+    first_ms: int = Field(ge=0, le=3_600_000)  # dari tampil sampai tekanan atau jawaban pertama

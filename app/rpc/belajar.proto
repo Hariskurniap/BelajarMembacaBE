@@ -1,0 +1,902 @@
+// Komunikasi FE dan BE. Setelah mengubah file ini jalankan: py run.py proto
+//
+// Aturan yang dipakai konverter di app/rpc/convert.py dan FE/src/rpc.js:
+// - Nama field sama dengan kunci data di Python dan di FE (snake_case).
+// - Semua angka dan teks `optional`: tidak diisi = null.
+// - Pesan bernama ...List atau ...Map yang hanya berisi field `values` dibaca sebagai daftar atau objek
+//   biasa. Dipakai untuk daftar yang boleh null, atau daftar di dalam daftar.
+// - Pesan bernama ...Value yang hanya berisi satu oneof dibaca sebagai isinya: angka, teks, objek, atau null.
+// - RPC yang hanya membaca ditandai NO_SIDE_EFFECTS; FE boleh menyimpan hasilnya sementara.
+
+syntax = "proto3";
+
+package belajar.v1;
+
+// ---------- Pembungkus ----------
+
+message Empty {}
+
+message StringList {
+  repeated string values = 1;
+}
+
+message IntList {
+  repeated int32 values = 1;
+}
+
+message IntValue {
+  oneof value {
+    int32 int = 1;
+  }
+}
+
+message NullableIntList {
+  repeated IntValue values = 1;
+}
+
+message ScalarValue {
+  oneof value {
+    int32 int = 1;
+    string str = 2;
+  }
+}
+
+message IntMap {
+  map<string, int32> values = 1;
+}
+
+// ---------- Akun ----------
+
+message User {
+  optional int32 id = 1;
+  optional string email = 2;
+}
+
+message Credentials {
+  optional string email = 1;
+  optional string password = 2;
+}
+
+// ---------- Materi membaca ----------
+
+message AffixPart {
+  optional string base = 1;
+  optional string affix = 2;
+}
+
+message AffixPartMap {
+  map<string, AffixPart> values = 1;
+}
+
+message Lesson {
+  optional string id = 1;
+  optional string title = 2;
+  optional string section = 3;
+  repeated string items = 4;
+  AffixPartMap parts = 5;
+}
+
+message Stage {
+  optional int32 number = 1;
+  optional string kind = 2;
+  optional string title = 3;
+  optional string example = 4;
+  optional string description = 5;
+  optional string tip = 6;
+  optional int32 exam_size = 7;
+  repeated Lesson lessons = 8;
+}
+
+message Curriculum {
+  optional int32 pass_score = 1;
+  optional int32 warm_up_from = 2;
+  repeated Stage stages = 3;
+}
+
+// ---------- Kurikulum SD ----------
+
+message Rule {
+  optional string title = 1;
+  optional string about = 2;
+  optional string url = 3;
+}
+
+message Book {
+  optional string link = 1;
+  optional string note = 2;
+  optional string title = 3;
+  optional string detail = 4;
+  optional string url = 5;
+}
+
+message Outcome {
+  optional string element = 1;
+  optional string text = 2;
+  optional bool trained = 3;
+}
+
+message CurriculumUnit {
+  optional int32 number = 1;
+  optional string title = 2;
+  optional string goal = 3;
+  optional string chapter = 4;
+  repeated string elements = 5;
+}
+
+message CurriculumSubject {
+  optional string id = 1;
+  optional string title = 2;
+  Book book = 3;
+  repeated Outcome outcomes = 4;
+  repeated CurriculumUnit units = 5;
+}
+
+message CurriculumGrade {
+  optional int32 grade = 1;
+  optional string phase = 2;
+  optional string phase_grades = 3;
+  repeated CurriculumSubject subjects = 4;
+}
+
+message SchoolCurriculum {
+  optional string name = 1;
+  optional string checked = 2;
+  repeated Rule rules = 3;
+  repeated CurriculumGrade grades = 4;
+}
+
+// ---------- Anak ----------
+
+message ChildRef {
+  optional int32 child_id = 1;
+}
+
+message TimeLimits {
+  optional int32 huruf = 1;
+  optional int32 suku_kata = 2;
+  optional int32 kata = 3;
+  optional int32 kalimat = 4;
+}
+
+message ChildProfile {
+  optional int32 id = 1;
+  optional string name = 2;
+  optional string birth_month = 3;
+  optional string gender = 4;
+  TimeLimits time_limits = 5;
+  map<string, int32> arithmetic_time_limits = 6;
+}
+
+message ChildSummary {
+  optional int32 id = 1;
+  optional string name = 2;
+  optional string birth_month = 3;
+  optional string gender = 4;
+  TimeLimits time_limits = 5;
+  map<string, int32> arithmetic_time_limits = 6;
+  optional int32 current_stage = 7;
+  optional int32 passed_count = 8;
+  optional int32 arithmetic_passed = 9;
+  optional int32 arithmetic_total = 10;
+  optional int32 school_passed = 11;
+  optional int32 school_total = 12;
+  optional string last_activity = 13;
+}
+
+message ChildSummaryList {
+  repeated ChildSummary values = 1;
+}
+
+message AddChildRequest {
+  optional string name = 1;
+  optional string birth_month = 2;
+  optional string gender = 3;
+}
+
+message UpdateChildRequest {
+  optional int32 child_id = 1;
+  optional string name = 2;
+  optional string birth_month = 3;
+  optional string gender = 4;
+  TimeLimits time_limits = 5;
+  IntMap arithmetic_time_limits = 6;
+  // Field yang dikirim. Field di sini yang tidak diisi berarti null (kembali ke bawaan).
+  repeated string fields = 7;
+}
+
+// ---------- Membaca ----------
+
+message ItemResult {
+  optional string text = 1;
+  optional string result = 2;
+  IntList repeats = 3;
+  optional int32 duration_ms = 4;
+  NullableIntList checks = 5;
+  optional int32 undos = 6;
+}
+
+message Attempt {
+  optional int32 id = 1;
+  optional int32 stage = 2;
+  optional string kind = 3;
+  optional string lesson = 4;
+  optional int32 score = 5;
+  optional bool passed = 6;
+  optional string note = 7;
+  optional string created_at = 8;
+  repeated ItemResult items = 9;
+}
+
+message AttemptList {
+  repeated Attempt values = 1;
+}
+
+message SaveAttemptRequest {
+  optional int32 child_id = 1;
+  optional int32 stage = 2;
+  optional string kind = 3;
+  optional string lesson = 4;
+  repeated ItemResult items = 5;
+  optional string note = 6;
+}
+
+message ListAttemptsRequest {
+  optional int32 child_id = 1;
+  optional int32 stage = 2;
+  optional int32 before = 3;
+  optional int32 limit = 4;
+}
+
+message PreExamItem {
+  optional string text = 1;
+  optional string result = 2;
+  IntList repeats = 3;
+  optional int32 duration_ms = 4;
+}
+
+message StageProgress {
+  optional int32 number = 1;
+  optional string status = 2;
+  optional int32 total = 3;
+  optional int32 mastered = 4;
+  optional bool ready_for_exam = 5;
+  optional int32 practice_count = 6;
+  optional int32 exam_count = 7;
+  optional int32 exam_best = 8;
+  repeated string passed_lessons = 9;
+  map<string, string> results = 10;
+  optional int32 slow_ms = 11;
+  repeated PreExamItem pre_exam = 12;
+  repeated string pre_exam_again = 13;
+}
+
+message Progress {
+  ChildProfile child = 1;
+  repeated StageProgress stages = 2;
+}
+
+message WarmUpRequest {
+  optional int32 child_id = 1;
+  optional int32 stage = 2;
+  optional string lesson = 3;
+}
+
+message AffixWarmUp {
+  optional string text = 1;
+  optional string affix = 2;
+  optional string word = 3;
+}
+
+// Teks biasa, atau kata dasar beserta imbuhannya di tahap imbuhan.
+message WarmUpValue {
+  oneof value {
+    string text = 1;
+    AffixWarmUp affix = 2;
+  }
+}
+
+message WarmUp {
+  repeated WarmUpValue items = 1;
+}
+
+message StageRef {
+  optional int32 child_id = 1;
+  optional int32 number = 2;
+}
+
+message Exam {
+  repeated string items = 1;
+  optional int32 slow_ms = 2;
+}
+
+message EvaluationRow {
+  optional string text = 1;
+  optional int32 repeats = 2;
+  optional int32 readings = 3;
+  optional int32 last = 4;
+  repeated string sources = 5;
+}
+
+message Evaluation {
+  repeated EvaluationRow huruf = 1;
+  repeated EvaluationRow suku_kata = 2;
+  repeated EvaluationRow kata = 3;
+  repeated EvaluationRow kalimat = 4;
+}
+
+message ReadingTimeRow {
+  optional string text = 1;
+  optional int32 average_ms = 2;
+  optional int32 last_ms = 3;
+  optional int32 longest_ms = 4;
+}
+
+message ReadingTimes {
+  repeated ReadingTimeRow huruf = 1;
+  repeated ReadingTimeRow suku_kata = 2;
+  repeated ReadingTimeRow kata = 3;
+  repeated ReadingTimeRow kalimat = 4;
+}
+
+message OverlapRow {
+  optional string text = 1;
+  optional int32 repeats = 2;
+  optional int32 average_ms = 3;
+}
+
+message Overlap {
+  repeated OverlapRow huruf = 1;
+  repeated OverlapRow suku_kata = 2;
+  repeated OverlapRow kata = 3;
+  repeated OverlapRow kalimat = 4;
+}
+
+message SkillRow {
+  optional string text = 1;
+  optional string kind = 2;
+  optional int32 readings = 3;
+  optional int32 right = 4;
+  optional int32 repeats = 5;
+  optional int32 average_pause_ms = 6;
+  optional int32 budget_ms = 7;
+  StringList reasons = 8;
+}
+
+message Change {
+  optional int32 now = 1;
+  optional int32 before = 2;
+}
+
+message SkillReport {
+  optional int32 readings = 1;
+  repeated SkillRow strengths = 2;
+  optional int32 strength_count = 3;
+  repeated SkillRow focus = 4;
+  optional int32 focus_count = 5;
+  optional int32 trend_days = 6;
+  Change accuracy = 7;
+  Change pause_ms = 8;
+}
+
+// ---------- Potensi ----------
+
+message Dimension {
+  optional string key = 1;
+  optional string label = 2;
+  optional string source = 3;
+  optional int32 score = 4;
+  optional int32 evidence = 5;
+  optional int32 needed = 6;
+  optional string unit = 7;
+}
+
+message Finding {
+  optional string text = 1;
+  optional string detail = 2;
+  optional int32 score = 3;
+}
+
+message Domain {
+  optional int32 score = 1;
+  optional string band = 2;
+  optional string confidence = 3;
+  optional int32 evidence = 4;
+  repeated Dimension dimensions = 5;
+  repeated Finding strengths = 6;
+  repeated Finding weaknesses = 7;
+}
+
+message Signal {
+  optional string key = 1;
+  optional int32 reading = 2;
+  optional int32 counting = 3;
+  optional int32 plain = 4;
+  optional int32 calm = 5;
+}
+
+message Potential {
+  Domain linguistik = 1;
+  Domain logika = 2;
+  Domain irisan = 3;
+  Domain kebiasaan = 4;
+  repeated Signal signals = 5;
+  optional string tendency = 6;
+  optional int32 min_evidence = 7;
+}
+
+// ---------- Aritmatika ----------
+
+message Unfinished {
+  optional int32 a = 1;
+  optional int32 b = 2;
+  optional int32 answer = 3;
+  optional int32 duration_ms = 4;
+  optional string form = 5;
+  optional int32 section = 6;
+}
+
+message Slowest {
+  optional int32 a = 1;
+  optional int32 b = 2;
+  optional int32 average_ms = 3;
+  optional int32 last_ms = 4;
+  optional int32 longest_ms = 5;
+}
+
+message ArithmeticStageList {
+  repeated ArithmeticStage values = 1;
+}
+
+message ArithmeticStage {
+  optional int32 number = 1;
+  optional int32 section = 2;
+  optional string title = 3;
+  repeated int32 example = 4;
+  optional string form = 5;
+  optional string status = 6;
+  optional int32 total = 7;
+  optional int32 mastered = 8;
+  optional int32 untried = 9;
+  repeated Unfinished unfinished = 10;
+  repeated Slowest slowest = 11;
+  optional int32 slow_ms = 12;
+  optional int32 practice_count = 13;
+  optional int32 exam_count = 14;
+  optional int32 exam_best = 15;
+  optional bool can_exam = 16;
+  ArithmeticStageList sections = 17;
+}
+
+message Mistake {
+  optional int32 a = 1;
+  optional int32 b = 2;
+  optional int32 wrong = 3;
+  optional int32 tries = 4;
+  repeated int32 answers = 5;
+}
+
+message Patterns {
+  optional int32 meleset_satu = 1;
+  optional int32 tanda_tertukar = 2;
+  optional int32 meleset_jauh = 3;
+}
+
+message Topic {
+  optional string id = 1;
+  optional string title = 2;
+  repeated ArithmeticStage stages = 3;
+  repeated Mistake mistakes = 4;
+  Patterns patterns = 5;
+}
+
+message ArithmeticProgress {
+  repeated Topic topics = 1;
+}
+
+message ArithmeticQuestionsRequest {
+  optional int32 child_id = 1;
+  optional string topic = 2;
+  optional int32 number = 3;
+  optional string kind = 4;
+  optional int32 section = 5;
+}
+
+message ArithmeticQuestion {
+  optional int32 a = 1;
+  optional int32 b = 2;
+  optional string form = 3;
+  repeated int32 options = 4;
+}
+
+message ArithmeticQuestions {
+  optional string title = 1;
+  repeated ArithmeticQuestion items = 2;
+  optional int32 slow_ms = 3;
+}
+
+message ArithmeticItem {
+  optional int32 a = 1;
+  optional int32 b = 2;
+  optional int32 answer = 3;
+  optional int32 duration_ms = 4;
+  optional string form = 5;
+}
+
+message ArithmeticAttempt {
+  optional int32 id = 1;
+  optional string topic = 2;
+  optional int32 stage = 3;
+  optional int32 section = 4;
+  optional string kind = 5;
+  optional int32 score = 6;
+  optional bool passed = 7;
+  optional string created_at = 8;
+  repeated ArithmeticItem items = 9;
+}
+
+message ArithmeticAttemptList {
+  repeated ArithmeticAttempt values = 1;
+}
+
+message SaveArithmeticAttemptRequest {
+  optional int32 child_id = 1;
+  optional string topic = 2;
+  optional int32 stage = 3;
+  optional int32 section = 4;
+  optional string kind = 5;
+  repeated ArithmeticItem items = 6;
+}
+
+message ListArithmeticAttemptsRequest {
+  optional int32 child_id = 1;
+  optional string topic = 2;
+  optional int32 before = 3;
+  optional int32 limit = 4;
+}
+
+message NextUnit {
+  optional int32 stage = 1;
+  optional int32 section = 2;
+}
+
+message ArithmeticSaved {
+  ArithmeticAttempt attempt = 1;
+  optional bool can_exam = 2;
+  NextUnit next = 3;
+  optional int32 next_stage = 4;
+}
+
+// ---------- Pelajaran SD ----------
+
+message SubjectSummary {
+  optional string id = 1;
+  optional string title = 2;
+  optional int32 total = 3;
+  optional int32 passed = 4;
+}
+
+message GradeSummary {
+  optional int32 grade = 1;
+  repeated SubjectSummary subjects = 2;
+}
+
+message SchoolOverview {
+  repeated GradeSummary grades = 1;
+}
+
+message SubjectRef {
+  optional int32 child_id = 1;
+  optional int32 grade = 2;
+  optional string subject = 3;
+}
+
+message SkillState {
+  optional string title = 1;
+  optional int32 right = 2;
+  optional int32 total = 3;
+  optional bool weak = 4;
+}
+
+message UnitState {
+  optional int32 number = 1;
+  optional string title = 2;
+  optional string goal = 3;
+  optional string intro = 4;
+  optional string tip = 5;
+  optional string status = 6;
+  optional int32 score = 7;
+  optional string band = 8;
+  optional int32 practice_count = 9;
+  optional int32 test_count = 10;
+  optional bool can_test = 11;
+  repeated SkillState skills = 12;
+}
+
+message SemesterState {
+  optional int32 number = 1;
+  optional int32 first_unit = 2;
+  optional int32 last_unit = 3;
+  optional bool can_test = 4;
+  optional int32 test_count = 5;
+  optional int32 test_score = 6;
+  optional int32 score = 7;
+  optional string band = 8;
+}
+
+message SchoolMistake {
+  optional int32 unit = 1;
+  optional string prompt = 2;
+  optional string picture = 3;
+  optional string answer = 4;
+  optional string right_answer = 5;
+}
+
+message SchoolSubject {
+  optional int32 grade = 1;
+  optional string subject = 2;
+  optional string title = 3;
+  repeated UnitState units = 4;
+  repeated SemesterState semesters = 5;
+  repeated SchoolMistake mistakes = 6;
+}
+
+message SchoolQuestionsRequest {
+  optional int32 child_id = 1;
+  optional int32 grade = 2;
+  optional string subject = 3;
+  optional string kind = 4;
+  optional int32 number = 5;
+}
+
+message SchoolQuestion {
+  optional string id = 1;
+  optional int32 unit = 2;
+  optional int32 skill = 3;
+  optional string prompt = 4;
+  optional string picture = 5;
+  optional string passage = 6;
+  repeated string options = 7;
+  optional string answer = 8;
+}
+
+message SchoolQuestions {
+  optional string title = 1;
+  optional string intro = 2;
+  repeated SchoolQuestion items = 3;
+}
+
+message SchoolItemOut {
+  optional int32 unit = 1;
+  optional string prompt = 2;
+  optional string picture = 3;
+  optional string answer = 4;
+  optional string right_answer = 5;
+  optional int32 duration_ms = 6;
+}
+
+message SchoolAttempt {
+  optional int32 id = 1;
+  optional int32 grade = 2;
+  optional string subject = 3;
+  optional string kind = 4;
+  optional int32 number = 5;
+  optional int32 score = 6;
+  optional bool passed = 7;
+  optional string created_at = 8;
+  repeated SchoolItemOut items = 9;
+}
+
+message SchoolAttemptList {
+  repeated SchoolAttempt values = 1;
+}
+
+message ListSchoolAttemptsRequest {
+  optional int32 child_id = 1;
+  optional int32 grade = 2;
+  optional string subject = 3;
+  optional int32 before = 4;
+  optional int32 limit = 5;
+}
+
+message SchoolItemIn {
+  optional string id = 1;
+  optional string answer = 2;
+  optional int32 duration_ms = 3;
+}
+
+message SaveSchoolAttemptRequest {
+  optional int32 child_id = 1;
+  optional int32 grade = 2;
+  optional string subject = 3;
+  optional string kind = 4;
+  optional int32 number = 5;
+  repeated SchoolItemIn items = 6;
+}
+
+message SchoolSaved {
+  SchoolAttempt attempt = 1;
+  optional string band = 2;
+  repeated string weak = 3;
+  optional bool can_test = 4;
+  optional int32 next_unit = 5;
+  optional int32 open_semester = 6;
+}
+
+// ---------- Permainan ----------
+
+message PatternQuestion {
+  repeated ScalarValue items = 1;
+  repeated ScalarValue options = 2;
+  ScalarValue answer = 3;
+}
+
+message PatternQuestionList {
+  repeated PatternQuestion values = 1;
+}
+
+message GameLevel {
+  optional int32 number = 1;
+  PatternQuestionList questions = 2;
+  StringList grid = 3;
+  optional string hint = 4;
+  optional int32 par = 5;
+}
+
+message Chapter {
+  optional string title = 1;
+  optional string about = 2;
+  repeated GameLevel levels = 3;
+}
+
+message Game {
+  optional string id = 1;
+  optional string title = 2;
+  optional string about = 3;
+  optional string goal = 4;
+  repeated StringList how = 5;
+  optional string benefit = 6;
+  optional string example = 7;
+  repeated Chapter chapters = 8;
+  map<int32, int32> best = 9;
+  optional int32 unlocked = 10;
+}
+
+message Games {
+  repeated Game games = 1;
+}
+
+message SaveGameResultRequest {
+  optional int32 child_id = 1;
+  optional string game = 2;
+  optional int32 level = 3;
+  StringList moves = 4;
+  StringList answers = 5;
+  optional int32 duration_ms = 6;
+  optional int32 first_ms = 7;
+}
+
+message GameSaved {
+  optional int32 stars = 1;
+  optional int32 best = 2;
+  optional int32 next_level = 3;
+  optional int32 unlocked = 4;
+  optional int32 steps = 5;
+  optional int32 par = 6;
+  optional int32 mistakes = 7;
+}
+
+message ListGameResultsRequest {
+  optional int32 child_id = 1;
+  optional string game = 2;
+  optional int32 limit = 3;
+}
+
+message GameResultRow {
+  optional string game = 1;
+  optional int32 level = 2;
+  optional int32 steps = 3;
+  optional int32 par = 4;
+  optional int32 mistakes = 5;
+  optional int32 duration_ms = 6;
+  optional int32 first_ms = 7;
+  optional int32 stars = 8;
+  optional string created_at = 9;
+}
+
+message GameResultList {
+  repeated GameResultRow values = 1;
+}
+
+// ---------- Layanan ----------
+
+service Belajar {
+  // Akun
+  rpc Register(Credentials) returns (User);
+  rpc Login(Credentials) returns (User);
+  rpc Logout(Empty) returns (Empty);
+  rpc Me(Empty) returns (User) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Materi
+  rpc GetCurriculum(Empty) returns (Curriculum) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetSchoolCurriculum(Empty) returns (SchoolCurriculum) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Anak
+  rpc ListChildren(Empty) returns (ChildSummaryList) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc AddChild(AddChildRequest) returns (ChildSummary);
+  rpc UpdateChild(UpdateChildRequest) returns (ChildProfile);
+  rpc DeleteChild(ChildRef) returns (Empty);
+
+  // Membaca
+  rpc GetProgress(ChildRef) returns (Progress) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetEvaluation(ChildRef) returns (Evaluation) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetSkillReport(ChildRef) returns (SkillReport) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetPotential(ChildRef) returns (Potential) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetReadingTimes(ChildRef) returns (ReadingTimes) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetOverlap(ChildRef) returns (Overlap) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetWarmUp(WarmUpRequest) returns (WarmUp) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetExam(StageRef) returns (Exam) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc SaveAttempt(SaveAttemptRequest) returns (Attempt);
+  rpc ListAttempts(ListAttemptsRequest) returns (AttemptList) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Aritmatika
+  rpc GetArithmetic(ChildRef) returns (ArithmeticProgress) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetArithmeticQuestions(ArithmeticQuestionsRequest) returns (ArithmeticQuestions) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc SaveArithmeticAttempt(SaveArithmeticAttemptRequest) returns (ArithmeticSaved);
+  rpc ListArithmeticAttempts(ListArithmeticAttemptsRequest) returns (ArithmeticAttemptList) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Pelajaran SD
+  rpc GetSchool(ChildRef) returns (SchoolOverview) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetSchoolSubject(SubjectRef) returns (SchoolSubject) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetSchoolQuestions(SchoolQuestionsRequest) returns (SchoolQuestions) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc SaveSchoolAttempt(SaveSchoolAttemptRequest) returns (SchoolSaved);
+  rpc ListSchoolAttempts(ListSchoolAttemptsRequest) returns (SchoolAttemptList) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Permainan
+  rpc GetGames(ChildRef) returns (Games) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc SaveGameResult(SaveGameResultRequest) returns (GameSaved);
+  rpc ListGameResults(ListGameResultsRequest) returns (GameResultList) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
