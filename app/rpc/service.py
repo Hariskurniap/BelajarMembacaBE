@@ -19,7 +19,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from .. import arithmetic_api, calendar_api, games_api, main, school_api, security
+from .. import arithmetic_api, calendar_api, family_api, games_api, main, school_api, security
 from ..database import get_db
 from ..deps import owned_child
 from ..models import Child, LoginSession
@@ -31,6 +31,7 @@ from ..schemas import (
     AttemptOut,
     ChildIn,
     ChildPatch,
+    FamilyGameIn,
     GameResultIn,
     LoginIn,
     RegisterIn,
@@ -291,6 +292,20 @@ def list_game_results(a: dict, c: Call):
     return games_api.results(c.child(a), c.db, a["game"], limit(a, 100, 500))
 
 
+# ---------- Permainan bersama ----------
+
+
+def save_family_game(a: dict, c: Call):
+    child = c.child(a)
+    result = need(a, "result")
+    data = body(FamilyGameIn, result, "game", "created_at")
+    return family_api.save(need(result, "game"), data, child, c.session(), c.db)
+
+
+def list_family_games(a: dict, c: Call):
+    return family_api.results(c.child(a), c.db, a["game"], limit(a, 100, 500))
+
+
 # ---------- Kalender ----------
 
 
@@ -331,6 +346,8 @@ HANDLERS: dict[str, Callable[[dict, Call], Any]] = {
     "GetGames": get_games,
     "SaveGameResult": save_game_result,
     "ListGameResults": list_game_results,
+    "SaveFamilyGame": save_family_game,
+    "ListFamilyGames": list_family_games,
     "GetCalendar": get_calendar,
 }
 

@@ -54,7 +54,7 @@ def test_strong_language_and_weak_logic():
     assert ling["strengths"][0]["text"].startswith("Kelas 1 · ")
 
     logic = report["logika"]
-    assert [d["score"] for d in logic["dimensions"]] == [25, 50, 77, None, None]  # 1 dari 4 soal hitung benar; 23 dari 30 soal SD
+    assert [d["score"] for d in logic["dimensions"]] == [25, 50, 77, None, None, None, None, None]  # 1 dari 4 soal hitung benar; 23 dari 30 soal SD
     assert logic["weaknesses"][0]["text"] == "Tanda + dan − tertukar"
     assert any(w["text"] == "Penjumlahan" for w in logic["weaknesses"])
     assert report["tendency"] == "linguistik"

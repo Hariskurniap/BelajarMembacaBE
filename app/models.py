@@ -247,4 +247,45 @@ class GameResult(Base):
     duration_ms: Mapped[int | None]  # dari level tampil sampai selesai
     first_ms: Mapped[int | None]  # waktu berpikir sebelum tekanan atau jawaban pertama
     stars: Mapped[int]
+    # Tangkap fokus: {"hits", "misses", "false_taps", "rt_ms", "rt_sd_ms"}. Kosong untuk permainan lain.
+    detail: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FamilyGame(Base):
+    """
+    Satu permainan bersama yang selesai: Balap Logika, Ular Tangga Pintar, atau Catur Pintar.
+    Dimainkan di layar FE bersama orang tua atau bot, jadi hasilnya dicatat apa adanya dari FE.
+    """
+
+    __tablename__ = "family_games"
+    __table_args__ = (
+        CheckConstraint("result IN ('menang', 'kalah', 'seri')", name="ck_family_game_result"),
+        CheckConstraint("rank BETWEEN 1 AND 3 AND players BETWEEN 2 AND 3", name="ck_family_game_rank"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    child_id: Mapped[int] = mapped_column(ForeignKey("children.id", ondelete="CASCADE"), index=True)
+    login_session_id: Mapped[int | None] = mapped_column(ForeignKey("login_sessions.id", ondelete="SET NULL"))
+    game: Mapped[str] = mapped_column(String(20))  # balap, ular, catur, ludo
+    opponent: Mapped[str] = mapped_column(String(20))  # ayah, ibu, ayah+ibu, ortu, bot
+    level: Mapped[str] = mapped_column(String(10))  # tingkat soal anak, atau tingkat bot catur
+    result: Mapped[str] = mapped_column(String(10))  # dari sisi anak
+    rank: Mapped[int]  # juara ke berapa anak
+    players: Mapped[int]
+    # Teka-teki yang dijawab anak: {jenis: [benar, semua]}. Kosong untuk catur.
+    puzzles: Mapped[dict[str, list[int]]] = mapped_column(JSONB, default=dict)
+    # Catur dan ludo: langkah anak; bidak lawan yang dimakan dan bidak anak yang hilang (catur: nilainya,
+    # pion 1 … menteri 9; ludo: banyaknya pion),
+    # berapa kali minta saran, dan berapa kali membatalkan langkah. Kosong untuk permainan lain.
+    moves: Mapped[int | None]
+    captured: Mapped[int | None]
+    lost: Mapped[int | None]
+    hints: Mapped[int | None]
+    undos: Mapped[int | None]
+    duration_ms: Mapped[int]  # dari mulai sampai selesai
+    think_ms: Mapped[int | None]  # catur: jumlah waktu anak berpikir di gilirannya
+    # Ludo: giliran anak yang punya lebih dari satu pilihan pion, dan berapa yang dipilih dengan tepat.
+    choices: Mapped[int | None]
+    good_choices: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

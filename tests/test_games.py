@@ -31,7 +31,7 @@ def test_levels_unlock_and_results_are_checked(make_parent):
     c = make_parent("ayah")
     child = add_child(c)
     games = c.get(url(child)).json()["games"]
-    assert [g["id"] for g in games] == ["pola", "labirin", "kelinci", "ketik", "hilang"]
+    assert [g["id"] for g in games] == ["pola", "labirin", "kelinci", "ketik", "hilang", "cocok", "fokus"]
     game = games[2]
     assert game["unlocked"] == 1 and game["best"] == {} and game["goal"] and len(game["how"]) == 4 and game["benefit"]
     assert game["chapters"][0]["levels"][0] == {**LEVELS[0], "number": 1, "par": 2}
@@ -169,3 +169,66 @@ def test_missing_results(make_parent):
     assert save(["x", *right[1:]]).status_code == 422
     saved = save(["q" + right[0], *right[1:]]).json()
     assert (saved["stars"], saved["steps"], saved["par"], saved["mistakes"]) == (2, 5, 4, 1)
+
+
+def test_matching_cards_are_fixed_and_checked(make_parent):
+    from app.games import MATCH_LEVELS, match_cards, match_play, match_stars
+
+    for n in range(1, len(MATCH_LEVELS) + 1):
+        cards = match_cards(n)
+        assert cards == match_cards(n) and len(cards) == 2 * MATCH_LEVELS[n - 1][0]
+        assert all(sum(c[0] == key for c in cards) == 2 for key, _ in cards)
+    cards = match_cards(1)
+    pairs = {}
+    for i, (key, _) in enumerate(cards):
+        pairs.setdefault(key, []).append(i)
+    (a, b), (d, e), (f, g) = pairs.values()
+    assert match_play(cards, [a, b, d, e, f, g]) == {"ok": True, "turns": 3, "lapses": 0}
+    # Giliran 2: kartu b dibuka, pasangannya (a) sudah terlihat, tetapi yang dibuka e: lupa sekali.
+    assert match_play(cards, [a, d, b, e, a, b, d, e, f, g]) == {"ok": True, "turns": 5, "lapses": 1}
+    assert match_play(cards, [a, b, a, d])["ok"] is False  # kartu yang sudah cocok tidak bisa dibuka lagi
+    assert match_play(cards, [a, a])["ok"] is False
+    assert match_play(cards, [a, b, d])["ok"] is False
+    assert [match_stars(1, n) for n in (0, 1, 2)] == [3, 2, 1]
+
+    c = make_parent("ayah")
+    child = c.post("/api/children", json={"name": "Budi"}).json()["id"]
+    game = next(g for g in c.get(f"/api/children/{child}/games").json()["games"] if g["id"] == "cocok")
+    assert game["chapters"][0]["levels"][0]["cards"] == [list(x) for x in cards]
+    body = {"level": 1, "answers": [str(i) for i in (a, d, b, e, a, b, d, e, f, g)], "duration_ms": 30000, "first_ms": 1000}
+    saved = c.post(f"/api/children/{child}/games/cocok/results", json=body).json()
+    assert (saved["stars"], saved["steps"], saved["par"], saved["mistakes"]) == (2, 5, 3, 1)
+    assert c.post(f"/api/children/{child}/games/cocok/results", json=body | {"answers": ["0", "x"]}).status_code == 422
+
+
+def test_focus_taps_are_recounted(make_parent):
+    from app.games import FOCUS_LEVELS, focus_items, focus_play
+
+    for n in range(1, len(FOCUS_LEVELS) + 1):
+        items = focus_items(n)
+        assert items == focus_items(n) and len(items) == FOCUS_LEVELS[n - 1]["items"] and items[0]["tap"]
+        assert all(a["hole"] != b["hole"] for a, b in zip(items, items[1:]))  # tidak muncul di lubang yang sama dua kali
+        rule, target = FOCUS_LEVELS[n - 1]["rule"], FOCUS_LEVELS[n - 1]["target"]
+        assert all((i["shown"] == target) == (i["tap"] if rule == "hanya" else not i["tap"]) for i in items)
+    items = focus_items(1)
+    answers = ["400" if i["tap"] else "" for i in items]
+    answers[0] = ""  # satu target terlewat
+    wrong = next(k for k, i in enumerate(items) if not i["tap"])
+    answers[wrong] = "300"  # satu salah ketuk
+    taps = sum(i["tap"] for i in items)
+    assert focus_play(1, answers) == {"hits": taps - 1, "misses": 1, "false_taps": 1, "rt_ms": 400, "rt_sd_ms": 0}
+    assert focus_play(1, answers[:-1]) is None
+    assert focus_play(1, ["99999"] + answers[1:]) is None
+
+    c = make_parent("ayah")
+    child = c.post("/api/children", json={"name": "Budi"}).json()["id"]
+    game = next(g for g in c.get(f"/api/children/{child}/games").json()["games"] if g["id"] == "fokus")
+    level = game["chapters"][0]["levels"][0]
+    assert level["rule"] == "hanya" and level["target"] == "🐸" and level["par"] == taps and "tap" not in level["focus"][0]
+    body = {"level": 1, "answers": answers, "duration_ms": 40000, "first_ms": 2000}
+    saved = c.post(f"/api/children/{child}/games/fokus/results", json=body).json()
+    assert (saved["stars"], saved["mistakes"], saved["detail"]["misses"]) == (2, 2, 1)
+    assert c.get(f"/api/children/{child}/games/results?game=fokus").json()[0]["detail"]["false_taps"] == 1
+    report = c.get(f"/api/children/{child}/potential").json()
+    dims = {d["key"]: d for d in report["fokus"]["dimensions"]}
+    assert dims["perhatian"]["evidence"] == taps and dims["menahan_diri"]["evidence"] == len(items) - taps

@@ -422,6 +422,7 @@ message Potential {
   repeated Signal signals = 5;
   optional string tendency = 6;
   optional int32 min_evidence = 7;
+  Domain fokus = 8;
 }
 
 // ---------- Aritmatika ----------
@@ -739,6 +740,26 @@ message WordList {
   repeated StringList values = 1;
 }
 
+// Tangkap fokus: satu hewan yang muncul.
+message FocusItem {
+  optional int32 hole = 1;
+  optional string shown = 2;
+  optional int32 ms = 3;
+}
+
+message FocusItemList {
+  repeated FocusItem values = 1;
+}
+
+// Tangkap fokus: rincian ketukan satu level.
+message FocusDetail {
+  optional int32 hits = 1;
+  optional int32 misses = 2;
+  optional int32 false_taps = 3;
+  optional int32 rt_ms = 4;
+  optional int32 rt_sd_ms = 5;
+}
+
 message GameLevel {
   optional int32 number = 1;
   PatternQuestionList questions = 2;
@@ -746,6 +767,10 @@ message GameLevel {
   optional string hint = 4;
   optional int32 par = 5;
   WordList words = 6;
+  WordList cards = 7; // Cocokkan gambar: [kunci pasangan, yang tampil] tiap kartu
+  optional string rule = 8; // Tangkap fokus: "hanya" atau "kecuali"
+  optional string target = 9;
+  FocusItemList focus = 10;
 }
 
 message Chapter {
@@ -789,6 +814,7 @@ message GameSaved {
   optional int32 steps = 5;
   optional int32 par = 6;
   optional int32 mistakes = 7;
+  FocusDetail detail = 8;
 }
 
 message ListGameResultsRequest {
@@ -807,10 +833,54 @@ message GameResultRow {
   optional int32 first_ms = 7;
   optional int32 stars = 8;
   optional string created_at = 9;
+  FocusDetail detail = 10;
 }
 
 message GameResultList {
   repeated GameResultRow values = 1;
+}
+
+// ---------- Permainan bersama: Balap Logika, Ular Tangga Pintar, Catur Pintar ----------
+
+message PuzzleTally {
+  optional string type = 1;
+  optional int32 right = 2;
+  optional int32 total = 3;
+}
+
+message FamilyGame {
+  optional string game = 1;
+  optional string opponent = 2;
+  optional string level = 3;
+  optional string result = 4;
+  optional int32 rank = 5;
+  optional int32 players = 6;
+  repeated PuzzleTally puzzles = 7;
+  optional int32 moves = 8;
+  optional int32 captured = 9;
+  optional int32 lost = 10;
+  optional int32 hints = 11;
+  optional int32 undos = 12;
+  optional int32 duration_ms = 13;
+  optional int32 think_ms = 14;
+  optional string created_at = 15;
+  optional int32 choices = 16;
+  optional int32 good_choices = 17;
+}
+
+message SaveFamilyGameRequest {
+  optional int32 child_id = 1;
+  FamilyGame result = 2;
+}
+
+message ListFamilyGamesRequest {
+  optional int32 child_id = 1;
+  optional string game = 2;
+  optional int32 limit = 3;
+}
+
+message FamilyGameList {
+  repeated FamilyGame values = 1;
 }
 
 // ---------- Kalender belajar ----------
@@ -925,6 +995,12 @@ service Belajar {
   }
   rpc SaveGameResult(SaveGameResultRequest) returns (GameSaved);
   rpc ListGameResults(ListGameResultsRequest) returns (GameResultList) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Permainan bersama
+  rpc SaveFamilyGame(SaveFamilyGameRequest) returns (FamilyGame);
+  rpc ListFamilyGames(ListFamilyGamesRequest) returns (FamilyGameList) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 

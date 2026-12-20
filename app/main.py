@@ -11,7 +11,7 @@ from sqlalchemy import Row, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from . import arithmetic_api, calendar_api, games_api, school_api, security
+from . import arithmetic_api, calendar_api, family_api, games_api, school_api, security
 from .arithmetic import STAGE_COUNT as ARITHMETIC_STAGE_COUNT
 from .arithmetic import completes_stage as completes_arithmetic_stage
 from .arithmetic import time_limits as arithmetic_time_limits
@@ -38,7 +38,7 @@ from .report import Reading, build_report
 from .arithmetic import TOPICS as ARITHMETIC_TOPICS
 from .school import GRADES as SCHOOL_GRADES
 from .school import skill_report as school_skill_report
-from .models import ArithmeticAttempt, Attempt, AttemptItem, Child, GameResult, LoginSession, SchoolAttempt, User
+from .models import ArithmeticAttempt, Attempt, AttemptItem, Child, FamilyGame, GameResult, LoginSession, SchoolAttempt, User
 from .school import UNIT_COUNT as SCHOOL_UNIT_COUNT
 from .school_curriculum import curriculum as school_curriculum
 from .schemas import AttemptIn, AttemptOut, ChildIn, ChildPatch, ItemResult, LoginIn, RegisterIn, UserOut
@@ -60,6 +60,7 @@ app = FastAPI(title="Portal Belajar", lifespan=lifespan)
 app.include_router(arithmetic_api.router)
 app.include_router(school_api.router)
 app.include_router(games_api.router)
+app.include_router(family_api.router)
 app.include_router(calendar_api.router)
 
 
@@ -211,7 +212,7 @@ def list_children(
     ids = [c.id for c in children]
     passed = _passed_stages(db, ids)
     last: dict[int, datetime] = {}
-    for table in (Attempt, ArithmeticAttempt, SchoolAttempt, GameResult):
+    for table in (Attempt, ArithmeticAttempt, SchoolAttempt, GameResult, FamilyGame):
         for child_id, when in db.execute(
             select(table.child_id, func.max(table.created_at))
             .where(table.child_id.in_(ids))
@@ -382,6 +383,7 @@ def potential(child: Child = Depends(owned_child), db: Session = Depends(get_db)
         .order_by(GameResult.id)
     )
     games = list(games)
+    family = list(db.scalars(select(FamilyGame).where(FamilyGame.child_id == child.id).order_by(FamilyGame.id)))
     activities = sorted(
         [("membaca", (stage, lesson), at, passed) for stage, lesson, at, passed in db.execute(
             select(Attempt.stage, Attempt.lesson, Attempt.created_at, Attempt.passed).where(Attempt.child_id == child.id))]
@@ -392,13 +394,22 @@ def potential(child: Child = Depends(owned_child), db: Session = Depends(get_db)
             select(SchoolAttempt.grade, SchoolAttempt.subject, SchoolAttempt.kind, SchoolAttempt.number, SchoolAttempt.created_at,
                    SchoolAttempt.passed).where(SchoolAttempt.child_id == child.id))]
         + [("permainan", (game, level), at, stars == 3) for game, level, at, stars in db.execute(
-            select(GameResult.game, GameResult.level, GameResult.created_at, GameResult.stars).where(GameResult.child_id == child.id))],
+            select(GameResult.game, GameResult.level, GameResult.created_at, GameResult.stars).where(GameResult.child_id == child.id))]
+        + [("permainan", (f.game, f.opponent, f.level), f.created_at, f.rank == 1) for f in family],
         key=lambda a: a[2],
     )
     # Hari dihitung menurut waktu Indonesia bagian barat, bukan UTC.
     wib = timezone(timedelta(hours=7))
     activities = [(area, unit, at.astimezone(wib), passed) for area, unit, at, passed in activities]
-    return build_potential(readings, _skill_report(db, child), arithmetic, school, games, activities, datetime.now(wib).date())
+    return build_potential(
+        readings, _skill_report(db, child), arithmetic, school, games, activities, datetime.now(wib).date(),
+        family=[family_api.row(f) for f in family],
+        focus=db.execute(
+            select(GameResult.level, GameResult.blocks, GameResult.par, GameResult.detail)
+            .where(GameResult.child_id == child.id, GameResult.game == "fokus")
+            .order_by(GameResult.id)
+        ).all(),
+    )
 
 
 def _skill_report(db: Session, child: Child) -> dict:

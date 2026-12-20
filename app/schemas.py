@@ -220,6 +220,35 @@ class SchoolSaved(BaseModel):
 class GameResultIn(BaseModel):
     level: int
     moves: list[Literal["atas", "bawah", "kiri", "kanan"]] | None = Field(default=None, min_length=1, max_length=500)  # kelinci
-    answers: list[str] | None = Field(default=None, max_length=20)  # pola: jawaban pertama tiap soal. ketik: semua tombol yang ditekan tiap kata
+    answers: list[str] | None = Field(default=None, max_length=400)  # pola: jawaban pertama tiap soal. ketik: semua tombol yang ditekan tiap kata. cocok: nomor kartu yang dibuka
     duration_ms: int = Field(ge=0, le=3_600_000)  # dari tampil sampai selesai
     first_ms: int = Field(ge=0, le=3_600_000)  # dari tampil sampai tekanan atau jawaban pertama
+
+
+PUZZLE_TYPES = ("pola", "beda", "banyak", "timbangan", "angka")  # jenis teka-teki Balap Logika dan Ular Tangga
+
+
+class PuzzleTally(BaseModel):
+    type: Literal["pola", "beda", "banyak", "timbangan", "angka"]
+    right: int = Field(ge=0, le=500)
+    total: int = Field(ge=1, le=500)
+
+
+class FamilyGameIn(BaseModel):
+    """Hasil satu permainan bersama, dari sisi anak."""
+
+    opponent: Literal["ortu", "ayah", "ibu", "ayah+ibu", "bot"]
+    level: Literal["mudah", "sedang", "sulit", "-"]  # "-": catur melawan Ayah atau Ibu, tanpa tingkat
+    result: Literal["menang", "kalah", "seri"]
+    rank: int = Field(ge=1, le=3)
+    players: int = Field(ge=2, le=3)
+    puzzles: list[PuzzleTally] = Field(default_factory=list, max_length=len(PUZZLE_TYPES))
+    moves: int | None = Field(default=None, ge=0, le=2000)
+    captured: int | None = Field(default=None, ge=0, le=39)  # nilai semua bidak lawan selain raja
+    lost: int | None = Field(default=None, ge=0, le=39)
+    hints: int | None = Field(default=None, ge=0, le=2000)
+    undos: int | None = Field(default=None, ge=0, le=2000)
+    duration_ms: int = Field(ge=0, le=24 * 3_600_000)
+    think_ms: int | None = Field(default=None, ge=0, le=24 * 3_600_000)
+    choices: int | None = Field(default=None, ge=0, le=2000)  # ludo
+    good_choices: int | None = Field(default=None, ge=0, le=2000)

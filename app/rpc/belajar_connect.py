@@ -113,6 +113,12 @@ class Belajar(Protocol):
     async def list_game_results(self, request: app_dot_rpc_dot_belajar__pb2.ListGameResultsRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.GameResultList:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
+    async def save_family_game(self, request: app_dot_rpc_dot_belajar__pb2.SaveFamilyGameRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.FamilyGame:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
+    async def list_family_games(self, request: app_dot_rpc_dot_belajar__pb2.ListFamilyGamesRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.FamilyGameList:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
     async def get_calendar(self, request: app_dot_rpc_dot_belajar__pb2.CalendarRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.Calendar:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
@@ -441,6 +447,26 @@ class BelajarASGIApplication(ConnectASGIApplication[Belajar]):
                         idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
                     ),
                     function=svc.list_game_results,
+                ),
+                "/belajar.v1.Belajar/SaveFamilyGame": Endpoint.unary(
+                    method=MethodInfo(
+                        name="SaveFamilyGame",
+                        service_name="belajar.v1.Belajar",
+                        input=app_dot_rpc_dot_belajar__pb2.SaveFamilyGameRequest,
+                        output=app_dot_rpc_dot_belajar__pb2.FamilyGame,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.save_family_game,
+                ),
+                "/belajar.v1.Belajar/ListFamilyGames": Endpoint.unary(
+                    method=MethodInfo(
+                        name="ListFamilyGames",
+                        service_name="belajar.v1.Belajar",
+                        input=app_dot_rpc_dot_belajar__pb2.ListFamilyGamesRequest,
+                        output=app_dot_rpc_dot_belajar__pb2.FamilyGameList,
+                        idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
+                    ),
+                    function=svc.list_family_games,
                 ),
                 "/belajar.v1.Belajar/GetCalendar": Endpoint.unary(
                     method=MethodInfo(
@@ -1149,6 +1175,48 @@ class BelajarClient(ConnectClient):
             use_get=use_get,
         )
 
+    async def save_family_game(
+        self,
+        request: app_dot_rpc_dot_belajar__pb2.SaveFamilyGameRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app_dot_rpc_dot_belajar__pb2.FamilyGame:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SaveFamilyGame",
+                service_name="belajar.v1.Belajar",
+                input=app_dot_rpc_dot_belajar__pb2.SaveFamilyGameRequest,
+                output=app_dot_rpc_dot_belajar__pb2.FamilyGame,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    async def list_family_games(
+        self,
+        request: app_dot_rpc_dot_belajar__pb2.ListFamilyGamesRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+        use_get: bool = False,
+    ) -> app_dot_rpc_dot_belajar__pb2.FamilyGameList:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ListFamilyGames",
+                service_name="belajar.v1.Belajar",
+                input=app_dot_rpc_dot_belajar__pb2.ListFamilyGamesRequest,
+                output=app_dot_rpc_dot_belajar__pb2.FamilyGameList,
+                idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+            use_get=use_get,
+        )
+
     async def get_calendar(
         self,
         request: app_dot_rpc_dot_belajar__pb2.CalendarRequest,
@@ -1236,6 +1304,10 @@ class BelajarSync(Protocol):
     def save_game_result(self, request: app_dot_rpc_dot_belajar__pb2.SaveGameResultRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.GameSaved:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def list_game_results(self, request: app_dot_rpc_dot_belajar__pb2.ListGameResultsRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.GameResultList:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def save_family_game(self, request: app_dot_rpc_dot_belajar__pb2.SaveFamilyGameRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.FamilyGame:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def list_family_games(self, request: app_dot_rpc_dot_belajar__pb2.ListFamilyGamesRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.FamilyGameList:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def get_calendar(self, request: app_dot_rpc_dot_belajar__pb2.CalendarRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.Calendar:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
@@ -1564,6 +1636,26 @@ class BelajarWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
                     ),
                     function=service.list_game_results,
+                ),
+                "/belajar.v1.Belajar/SaveFamilyGame": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="SaveFamilyGame",
+                        service_name="belajar.v1.Belajar",
+                        input=app_dot_rpc_dot_belajar__pb2.SaveFamilyGameRequest,
+                        output=app_dot_rpc_dot_belajar__pb2.FamilyGame,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.save_family_game,
+                ),
+                "/belajar.v1.Belajar/ListFamilyGames": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="ListFamilyGames",
+                        service_name="belajar.v1.Belajar",
+                        input=app_dot_rpc_dot_belajar__pb2.ListFamilyGamesRequest,
+                        output=app_dot_rpc_dot_belajar__pb2.FamilyGameList,
+                        idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
+                    ),
+                    function=service.list_family_games,
                 ),
                 "/belajar.v1.Belajar/GetCalendar": EndpointSync.unary(
                     method=MethodInfo(
@@ -2265,6 +2357,48 @@ class BelajarClientSync(ConnectClientSync):
                 service_name="belajar.v1.Belajar",
                 input=app_dot_rpc_dot_belajar__pb2.ListGameResultsRequest,
                 output=app_dot_rpc_dot_belajar__pb2.GameResultList,
+                idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+            use_get=use_get,
+        )
+
+    def save_family_game(
+        self,
+        request: app_dot_rpc_dot_belajar__pb2.SaveFamilyGameRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> app_dot_rpc_dot_belajar__pb2.FamilyGame:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SaveFamilyGame",
+                service_name="belajar.v1.Belajar",
+                input=app_dot_rpc_dot_belajar__pb2.SaveFamilyGameRequest,
+                output=app_dot_rpc_dot_belajar__pb2.FamilyGame,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
+    def list_family_games(
+        self,
+        request: app_dot_rpc_dot_belajar__pb2.ListFamilyGamesRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+        use_get: bool = False,
+    ) -> app_dot_rpc_dot_belajar__pb2.FamilyGameList:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ListFamilyGames",
+                service_name="belajar.v1.Belajar",
+                input=app_dot_rpc_dot_belajar__pb2.ListFamilyGamesRequest,
+                output=app_dot_rpc_dot_belajar__pb2.FamilyGameList,
                 idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
             ),
             headers=headers,

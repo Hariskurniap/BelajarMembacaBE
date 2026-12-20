@@ -406,6 +406,161 @@ def typing_stars(mistakes: int) -> int:
     return 3 if mistakes == 0 else 2 if mistakes <= 2 else 1
 
 
+# ---------- Cocokkan gambar ----------
+# Kartu tertutup di meja. Anak membuka dua kartu bergantian; kalau sama (atau gambar dengan namanya), kartu tetap
+# terbuka. Yang diukur selain langkah adalah "lupa": kartu pasangannya sudah pernah terlihat, tetapi anak membuka
+# kartu lain. Aturannya harus sama dengan matchFlip() di FE/src/pages/Games.jsx.
+
+MAX_FLIPS = 400
+MATCH_ANIMALS = ["🐶", "🐱", "🐰", "🐸", "🐵", "🐼", "🦁", "🐯", "🐮", "🐷", "🐔", "🐧"]
+MATCH_THINGS = ["🍎", "🍌", "🍇", "🍓", "🚗", "🚲", "⚽", "🎈", "⭐", "🌈", "🌸", "🍦"]
+# Gambar dan namanya: anak harus membaca kata untuk menemukan pasangannya.
+MATCH_WORDS = [
+    ("🐟", "ikan"), ("🐄", "sapi"), ("🍞", "roti"), ("⚽", "bola"), ("📖", "buku"), ("🐴", "kuda"),
+    ("🍚", "nasi"), ("🧢", "topi"), ("🚗", "mobil"), ("🌸", "bunga"), ("🏠", "rumah"), ("🌙", "bulan"),
+]
+MATCH_CHAPTERS = [
+    {"title": "Gambar kembar", "about": "Sedikit kartu dulu. Ingat letak tiap gambar.", "levels": [(3, MATCH_ANIMALS, False), (4, MATCH_THINGS, False), (6, MATCH_ANIMALS, False)]},
+    {"title": "Lebih banyak kartu", "about": "Kartunya makin banyak. Buka pelan-pelan dan ingat baik-baik.", "levels": [(8, MATCH_THINGS, False), (10, MATCH_ANIMALS, False), (12, MATCH_THINGS, False)]},
+    {"title": "Gambar dan namanya", "about": "Pasangan gambar adalah kartu bertulisan namanya. Baca katanya!", "levels": [(4, MATCH_WORDS, True), (6, MATCH_WORDS, True), (8, MATCH_WORDS, True)]},
+]
+MATCH_LEVELS = [level for chapter in MATCH_CHAPTERS for level in chapter["levels"]]
+
+
+@cache
+def match_cards(number: int) -> tuple[tuple[str, str], ...]:
+    """Kartu satu level, selalu sama supaya server bisa memeriksa: (kunci pasangan, yang tampil), sudah diacak."""
+    pairs, pool, words = MATCH_LEVELS[number - 1]
+    rng = random.Random(f"cocok-{number}")
+    chosen = rng.sample(pool, pairs)
+    cards = [(str(i), item[0]) for i, item in enumerate(chosen)] + [(str(i), item[1] if words else item) for i, item in enumerate(chosen)]
+    rng.shuffle(cards)
+    return tuple(cards)
+
+
+def match_play(cards, flips: list[int]) -> dict:
+    """
+    Jalankan kartu yang dibuka anak, dua-dua. Hasilnya {"ok", "turns", "lapses"}: ok bila semua pasangan ketemu
+    tepat di kartu terakhir; turns = giliran membuka dua kartu; lapses = giliran yang kartu pasangannya sudah pernah
+    terlihat tetapi kartu lain yang dibuka.
+    """
+    matched: set[int] = set()
+    seen: set[int] = set()
+    turns = lapses = 0
+    if len(flips) % 2 or len(flips) > MAX_FLIPS:
+        return {"ok": False, "turns": 0, "lapses": 0}
+    for first, second in zip(flips[::2], flips[1::2]):
+        if any(not 0 <= i < len(cards) or i in matched for i in (first, second)) or first == second or len(matched) == len(cards):
+            return {"ok": False, "turns": turns, "lapses": lapses}
+        turns += 1
+        partner = next(i for i, c in enumerate(cards) if c[0] == cards[first][0] and i != first)
+        if partner in seen and second != partner:
+            lapses += 1
+        seen.update((first, second))
+        if cards[first][0] == cards[second][0]:
+            matched.update((first, second))
+    return {"ok": len(matched) == len(cards), "turns": turns, "lapses": lapses}
+
+
+def match_stars(number: int, lapses: int) -> int:
+    """3 bintang tanpa lupa; 2 bila lupa paling banyak seperempat jumlah pasangan (minimal 1); selain itu 1."""
+    pairs = MATCH_LEVELS[number - 1][0]
+    return 3 if lapses == 0 else 2 if lapses <= max(1, pairs // 4) else 1
+
+
+# ---------- Tangkap fokus ----------
+# Hewan muncul satu per satu di lubang kebun. "hanya": ketuk hanya target; "kecuali": ketuk semua kecuali target.
+# Urutannya selalu sama untuk level yang sama, supaya server bisa menghitung ulang ketukan anak.
+# Yang diukur: target yang terlewat (perhatian), ketukan yang salah (menahan diri), dan waktu reaksi beserta
+# kestabilannya. Jawaban anak per hewan: "" bila tidak diketuk, atau milidetik sejak hewan muncul.
+
+FOCUS_HOLES = 9  # kebun 3 × 3
+FOCUS_GAP_MS = 450  # jeda antarhewan
+FOCUS_CHAPTERS = [
+    {
+        "title": "Ketuk si target",
+        "about": "Ketuk hanya hewan yang diminta. Yang lain biarkan saja.",
+        "levels": [
+            {"rule": "hanya", "target": "🐸", "others": ["🐶", "🐱", "🐰"], "items": 15, "ms": 1700, "go": 0.45},
+            {"rule": "hanya", "target": "⭐", "others": ["🌙", "☀️", "❤️"], "items": 18, "ms": 1500, "go": 0.45},
+            {"rule": "hanya", "target": "🐵", "others": ["🐶", "🐼", "🐯", "🐷"], "items": 20, "ms": 1350, "go": 0.4},
+        ],
+    },
+    {
+        "title": "Mirip tapi beda",
+        "about": "Hewannya mirip-mirip dan muncul lebih cepat. Lihat baik-baik sebelum mengetuk!",
+        "levels": [
+            {"rule": "hanya", "target": "🐸", "others": ["🐢", "🦎", "🐊"], "items": 20, "ms": 1300, "go": 0.4},
+            {"rule": "hanya", "target": "🍎", "others": ["🍅", "🍒", "🍓"], "items": 22, "ms": 1200, "go": 0.4},
+            {"rule": "hanya", "target": "🐝", "others": ["🐞", "🦋", "🐛"], "items": 24, "ms": 1100, "go": 0.35},
+        ],
+    },
+    {
+        "title": "Semua kecuali",
+        "about": "Aturannya dibalik: ketuk semua, kecuali yang dilarang. Tahan jarimu saat ia muncul!",
+        "levels": [
+            {"rule": "kecuali", "target": "🐍", "others": ["🐰", "🐥", "🐶", "🐱"], "items": 20, "ms": 1300, "go": 0.75},
+            {"rule": "kecuali", "target": "💣", "others": ["🍎", "🍌", "🍇", "🍊"], "items": 24, "ms": 1100, "go": 0.75},
+            {"rule": "kecuali", "target": "🐍", "others": ["🐛", "🦎", "🐢", "🐸"], "items": 28, "ms": 950, "go": 0.75},
+        ],
+    },
+]
+FOCUS_LEVELS = [level for chapter in FOCUS_CHAPTERS for level in chapter["levels"]]
+
+
+@cache
+def focus_items(number: int) -> tuple[dict, ...]:
+    """Urutan hewan satu level: {"hole", "shown", "tap" (harus diketuk?), "ms" (lama muncul)}."""
+    level = FOCUS_LEVELS[number - 1]
+    rng = random.Random(f"fokus-{number}")
+    count = level["items"]
+    taps = round(count * level["go"])
+    plan = [True] * taps + [False] * (count - taps)
+    while True:
+        rng.shuffle(plan)
+        if plan[0] and plan[1]:  # mulai dengan yang mudah: dua hewan pertama harus diketuk
+            break
+    items, last = [], None
+    for tap in plan:
+        hole = rng.choice([h for h in range(FOCUS_HOLES) if h != last])
+        last = hole
+        is_target = tap if level["rule"] == "hanya" else not tap
+        shown = level["target"] if is_target else rng.choice(level["others"])
+        items.append({"hole": hole, "shown": shown, "tap": tap, "ms": level["ms"]})
+    return tuple(items)
+
+
+def focus_play(number: int, answers: list[str]) -> dict | None:
+    """
+    Hitung ulang ketukan anak. Hasilnya {"hits", "misses", "false_taps", "rt_ms", "rt_sd_ms"}, atau None bila
+    jawabannya tidak cocok dengan levelnya (jumlahnya salah atau waktunya di luar lama hewan muncul).
+    """
+    items = focus_items(number)
+    if len(answers) != len(items):
+        return None
+    hits, misses, false_taps, times = 0, 0, 0, []
+    for item, answer in zip(items, answers):
+        if answer == "":
+            misses += item["tap"]
+            continue
+        if not answer.isdigit() or int(answer) > item["ms"] + 100:
+            return None
+        if item["tap"]:
+            hits += 1
+            times.append(int(answer))
+        else:
+            false_taps += 1
+    mean = round(sum(times) / len(times)) if times else None
+    spread = round((sum((t - mean) ** 2 for t in times) / len(times)) ** 0.5) if times else None
+    return {"hits": hits, "misses": misses, "false_taps": false_taps, "rt_ms": mean, "rt_sd_ms": spread}
+
+
+def focus_stars(misses: int, false_taps: int) -> int:
+    """3 bintang tanpa terlewat dan tanpa salah ketuk; 2 bila paling banyak 2; selain itu 1."""
+    errors = misses + false_taps
+    return 3 if errors == 0 else 2 if errors <= 2 else 1
+
+
 GAMES = {
     "pola": {
         "title": "Lanjutkan pola",
@@ -491,6 +646,40 @@ GAMES = {
         "chapters": MISSING_CHAPTERS,
         "levels": MISSING_LEVELS,
     },
+    "cocok": {
+        "title": "Cocokkan gambar",
+        "about": "Buka dua kartu dan temukan pasangannya. Ingat letak tiap gambar!",
+        "goal": "Temukan semua pasangan kartu dengan membuka kartu sesedikit mungkin.",
+        "how": [
+            ["👆", "Ketuk satu kartu untuk membukanya, lalu ketuk satu kartu lagi."],
+            ["🎉", "Kalau gambarnya sama, kartunya tetap terbuka. Kalau beda, kartunya tertutup lagi."],
+            ["🧠", "Ingat gambar yang sudah pernah terlihat, supaya tidak perlu menebak lagi."],
+            ["⭐", "Tidak pernah lupa letak kartu yang sudah terlihat, bintangnya penuh."],
+        ],
+        "benefit": "Melatih daya ingat, konsentrasi, dan perhatian pada detail. Di bab terakhir anak mencocokkan gambar "
+        "dengan namanya, jadi sekaligus berlatih membaca. Di Perkembangan terlihat berapa kali anak lupa letak kartu "
+        "yang sudah pernah terlihat. Ajak anak menyebut gambarnya keras-keras saat membuka kartu: kucing di pojok!",
+        "example": "🃏-🐶-🐶",
+        "chapters": MATCH_CHAPTERS,
+        "levels": MATCH_LEVELS,
+    },
+    "fokus": {
+        "title": "Tangkap fokus",
+        "about": "Hewan muncul di kebun. Ketuk yang benar secepatnya, tahan jarimu untuk yang lain!",
+        "goal": "Ketuk setiap hewan yang diminta sebelum ia sembunyi, tanpa mengetuk hewan lain.",
+        "how": [
+            ["👀", "Baca aturannya di atas, misalnya: ketuk hanya 🐸. Lalu tekan Mulai."],
+            ["👆", "Hewan muncul satu per satu di lubang. Ketuk hewan yang benar secepatnya, atau tekan Spasi."],
+            ["✋", "Hewan yang lain jangan diketuk. Tahan jarimu!"],
+            ["⭐", "Tidak ada yang terlewat dan tidak ada yang salah ketuk, bintangnya penuh."],
+        ],
+        "benefit": "Melatih fokus, perhatian yang terjaga, dan kemampuan menahan diri supaya tidak asal bertindak. "
+        "Di Perkembangan dan Potensi terlihat target yang terlewat (perhatian), salah ketuk (menahan diri), dan "
+        "seberapa stabil waktu reaksinya. Mainkan di tempat tenang, tanpa TV atau suara ramai.",
+        "example": "🕳️-🐸-👆",
+        "chapters": FOCUS_CHAPTERS,
+        "levels": FOCUS_LEVELS,
+    },
 }
 
 
@@ -510,6 +699,15 @@ def catalog(game: str) -> dict:
                 levels.append({**level, "number": number, "par": par(number, game)})
             elif game in TYPING_GAMES:
                 levels.append({"number": number, "words": [list(item) for item in typing_items(game, number)]})
+            elif game == "fokus":
+                info_level = FOCUS_LEVELS[number - 1]
+                levels.append({
+                    "number": number, "rule": info_level["rule"], "target": info_level["target"],
+                    "focus": [{"hole": i["hole"], "shown": i["shown"], "ms": i["ms"]} for i in focus_items(number)],
+                    "par": sum(i["tap"] for i in focus_items(number)),
+                })
+            elif game == "cocok":
+                levels.append({"number": number, "cards": [list(card) for card in match_cards(number)], "par": len(match_cards(number)) // 2})
             else:
                 levels.append({"number": number, "questions": pattern_questions(number)})
         chapters.append({"title": chapter["title"], "about": chapter["about"], "levels": levels})

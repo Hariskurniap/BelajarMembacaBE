@@ -2,7 +2,8 @@
 
 Belajar = latihan dan ujian membaca, aritmatika, dan pelajaran kelas 1–3. Lamanya adalah jumlah waktu
 menjawab tiap soal (dari soal tampil sampai dijawab atau dinilai), jadi jeda di antara soal tidak ikut.
-Bermain = level permainan yang selesai; lamanya dari level tampil sampai selesai.
+Bermain = level permainan yang selesai (lamanya dari level tampil sampai selesai), dan permainan bersama
+(Balap Logika, Ular Tangga, Catur) yang selesai, dari mulai sampai selesai.
 Hari dihitung menurut waktu Indonesia bagian barat (WIB), sama dengan laporan potensi.
 """
 
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from .database import get_db
 from .deps import owned_child
-from .models import ArithmeticAnswer, ArithmeticAttempt, Attempt, AttemptItem, Child, GameResult, SchoolAnswer, SchoolAttempt
+from .models import ArithmeticAnswer, ArithmeticAttempt, Attempt, AttemptItem, Child, FamilyGame, GameResult, SchoolAnswer, SchoolAttempt
 
 router = APIRouter(prefix="/api/children/{child_id}/calendar")
 WIB = timezone(timedelta(hours=7))
@@ -41,7 +42,7 @@ def _first_month(db: Session, child: Child) -> str | None:
     """Bulan kegiatan pertama anak, supaya kalender tidak bisa mundur ke bulan yang pasti kosong."""
     firsts = [
         db.scalar(select(func.min(model.created_at)).where(model.child_id == child.id))
-        for model in (Attempt, ArithmeticAttempt, SchoolAttempt, GameResult)
+        for model in (Attempt, ArithmeticAttempt, SchoolAttempt, GameResult, FamilyGame)
     ]
     firsts = [f for f in firsts if f is not None]
     return min(firsts).astimezone(WIB).strftime("%Y-%m") if firsts else None
@@ -79,8 +80,12 @@ def calendar(month: str | None = None, child: Child = Depends(owned_child), db: 
     start = datetime(year, number, 1, tzinfo=WIB)
     end = datetime(year + number // 12, number % 12 + 1, 1, tzinfo=WIB)
     learning = list(_learning(db, child, start, end))
-    playing = db.execute(
-        select(GameResult.created_at, GameResult.duration_ms)
-        .where(GameResult.child_id == child.id, GameResult.created_at >= start, GameResult.created_at < end)
-    ).all()
+    playing = [
+        row
+        for model in (GameResult, FamilyGame)
+        for row in db.execute(
+            select(model.created_at, model.duration_ms)
+            .where(model.child_id == child.id, model.created_at >= start, model.created_at < end)
+        ).all()
+    ]
     return build_calendar(month, learning, playing, today, _first_month(db, child))

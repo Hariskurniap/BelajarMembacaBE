@@ -694,7 +694,7 @@ class Signal(_message.Message):
     def __init__(self, key: _Optional[str] = ..., reading: _Optional[int] = ..., counting: _Optional[int] = ..., plain: _Optional[int] = ..., calm: _Optional[int] = ...) -> None: ...
 
 class Potential(_message.Message):
-    __slots__ = ("linguistik", "logika", "irisan", "kebiasaan", "signals", "tendency", "min_evidence")
+    __slots__ = ("linguistik", "logika", "irisan", "kebiasaan", "signals", "tendency", "min_evidence", "fokus")
     LINGUISTIK_FIELD_NUMBER: _ClassVar[int]
     LOGIKA_FIELD_NUMBER: _ClassVar[int]
     IRISAN_FIELD_NUMBER: _ClassVar[int]
@@ -702,6 +702,7 @@ class Potential(_message.Message):
     SIGNALS_FIELD_NUMBER: _ClassVar[int]
     TENDENCY_FIELD_NUMBER: _ClassVar[int]
     MIN_EVIDENCE_FIELD_NUMBER: _ClassVar[int]
+    FOKUS_FIELD_NUMBER: _ClassVar[int]
     linguistik: Domain
     logika: Domain
     irisan: Domain
@@ -709,7 +710,8 @@ class Potential(_message.Message):
     signals: _containers.RepeatedCompositeFieldContainer[Signal]
     tendency: str
     min_evidence: int
-    def __init__(self, linguistik: _Optional[_Union[Domain, _Mapping]] = ..., logika: _Optional[_Union[Domain, _Mapping]] = ..., irisan: _Optional[_Union[Domain, _Mapping]] = ..., kebiasaan: _Optional[_Union[Domain, _Mapping]] = ..., signals: _Optional[_Iterable[_Union[Signal, _Mapping]]] = ..., tendency: _Optional[str] = ..., min_evidence: _Optional[int] = ...) -> None: ...
+    fokus: Domain
+    def __init__(self, linguistik: _Optional[_Union[Domain, _Mapping]] = ..., logika: _Optional[_Union[Domain, _Mapping]] = ..., irisan: _Optional[_Union[Domain, _Mapping]] = ..., kebiasaan: _Optional[_Union[Domain, _Mapping]] = ..., signals: _Optional[_Iterable[_Union[Signal, _Mapping]]] = ..., tendency: _Optional[str] = ..., min_evidence: _Optional[int] = ..., fokus: _Optional[_Union[Domain, _Mapping]] = ...) -> None: ...
 
 class Unfinished(_message.Message):
     __slots__ = ("a", "b", "answer", "duration_ms", "form", "section")
@@ -1247,21 +1249,59 @@ class WordList(_message.Message):
     values: _containers.RepeatedCompositeFieldContainer[StringList]
     def __init__(self, values: _Optional[_Iterable[_Union[StringList, _Mapping]]] = ...) -> None: ...
 
+class FocusItem(_message.Message):
+    __slots__ = ("hole", "shown", "ms")
+    HOLE_FIELD_NUMBER: _ClassVar[int]
+    SHOWN_FIELD_NUMBER: _ClassVar[int]
+    MS_FIELD_NUMBER: _ClassVar[int]
+    hole: int
+    shown: str
+    ms: int
+    def __init__(self, hole: _Optional[int] = ..., shown: _Optional[str] = ..., ms: _Optional[int] = ...) -> None: ...
+
+class FocusItemList(_message.Message):
+    __slots__ = ("values",)
+    VALUES_FIELD_NUMBER: _ClassVar[int]
+    values: _containers.RepeatedCompositeFieldContainer[FocusItem]
+    def __init__(self, values: _Optional[_Iterable[_Union[FocusItem, _Mapping]]] = ...) -> None: ...
+
+class FocusDetail(_message.Message):
+    __slots__ = ("hits", "misses", "false_taps", "rt_ms", "rt_sd_ms")
+    HITS_FIELD_NUMBER: _ClassVar[int]
+    MISSES_FIELD_NUMBER: _ClassVar[int]
+    FALSE_TAPS_FIELD_NUMBER: _ClassVar[int]
+    RT_MS_FIELD_NUMBER: _ClassVar[int]
+    RT_SD_MS_FIELD_NUMBER: _ClassVar[int]
+    hits: int
+    misses: int
+    false_taps: int
+    rt_ms: int
+    rt_sd_ms: int
+    def __init__(self, hits: _Optional[int] = ..., misses: _Optional[int] = ..., false_taps: _Optional[int] = ..., rt_ms: _Optional[int] = ..., rt_sd_ms: _Optional[int] = ...) -> None: ...
+
 class GameLevel(_message.Message):
-    __slots__ = ("number", "questions", "grid", "hint", "par", "words")
+    __slots__ = ("number", "questions", "grid", "hint", "par", "words", "cards", "rule", "target", "focus")
     NUMBER_FIELD_NUMBER: _ClassVar[int]
     QUESTIONS_FIELD_NUMBER: _ClassVar[int]
     GRID_FIELD_NUMBER: _ClassVar[int]
     HINT_FIELD_NUMBER: _ClassVar[int]
     PAR_FIELD_NUMBER: _ClassVar[int]
     WORDS_FIELD_NUMBER: _ClassVar[int]
+    CARDS_FIELD_NUMBER: _ClassVar[int]
+    RULE_FIELD_NUMBER: _ClassVar[int]
+    TARGET_FIELD_NUMBER: _ClassVar[int]
+    FOCUS_FIELD_NUMBER: _ClassVar[int]
     number: int
     questions: PatternQuestionList
     grid: StringList
     hint: str
     par: int
     words: WordList
-    def __init__(self, number: _Optional[int] = ..., questions: _Optional[_Union[PatternQuestionList, _Mapping]] = ..., grid: _Optional[_Union[StringList, _Mapping]] = ..., hint: _Optional[str] = ..., par: _Optional[int] = ..., words: _Optional[_Union[WordList, _Mapping]] = ...) -> None: ...
+    cards: WordList
+    rule: str
+    target: str
+    focus: FocusItemList
+    def __init__(self, number: _Optional[int] = ..., questions: _Optional[_Union[PatternQuestionList, _Mapping]] = ..., grid: _Optional[_Union[StringList, _Mapping]] = ..., hint: _Optional[str] = ..., par: _Optional[int] = ..., words: _Optional[_Union[WordList, _Mapping]] = ..., cards: _Optional[_Union[WordList, _Mapping]] = ..., rule: _Optional[str] = ..., target: _Optional[str] = ..., focus: _Optional[_Union[FocusItemList, _Mapping]] = ...) -> None: ...
 
 class Chapter(_message.Message):
     __slots__ = ("title", "about", "levels")
@@ -1329,7 +1369,7 @@ class SaveGameResultRequest(_message.Message):
     def __init__(self, child_id: _Optional[int] = ..., game: _Optional[str] = ..., level: _Optional[int] = ..., moves: _Optional[_Union[StringList, _Mapping]] = ..., answers: _Optional[_Union[StringList, _Mapping]] = ..., duration_ms: _Optional[int] = ..., first_ms: _Optional[int] = ...) -> None: ...
 
 class GameSaved(_message.Message):
-    __slots__ = ("stars", "best", "next_level", "unlocked", "steps", "par", "mistakes")
+    __slots__ = ("stars", "best", "next_level", "unlocked", "steps", "par", "mistakes", "detail")
     STARS_FIELD_NUMBER: _ClassVar[int]
     BEST_FIELD_NUMBER: _ClassVar[int]
     NEXT_LEVEL_FIELD_NUMBER: _ClassVar[int]
@@ -1337,6 +1377,7 @@ class GameSaved(_message.Message):
     STEPS_FIELD_NUMBER: _ClassVar[int]
     PAR_FIELD_NUMBER: _ClassVar[int]
     MISTAKES_FIELD_NUMBER: _ClassVar[int]
+    DETAIL_FIELD_NUMBER: _ClassVar[int]
     stars: int
     best: int
     next_level: int
@@ -1344,7 +1385,8 @@ class GameSaved(_message.Message):
     steps: int
     par: int
     mistakes: int
-    def __init__(self, stars: _Optional[int] = ..., best: _Optional[int] = ..., next_level: _Optional[int] = ..., unlocked: _Optional[int] = ..., steps: _Optional[int] = ..., par: _Optional[int] = ..., mistakes: _Optional[int] = ...) -> None: ...
+    detail: FocusDetail
+    def __init__(self, stars: _Optional[int] = ..., best: _Optional[int] = ..., next_level: _Optional[int] = ..., unlocked: _Optional[int] = ..., steps: _Optional[int] = ..., par: _Optional[int] = ..., mistakes: _Optional[int] = ..., detail: _Optional[_Union[FocusDetail, _Mapping]] = ...) -> None: ...
 
 class ListGameResultsRequest(_message.Message):
     __slots__ = ("child_id", "game", "limit")
@@ -1357,7 +1399,7 @@ class ListGameResultsRequest(_message.Message):
     def __init__(self, child_id: _Optional[int] = ..., game: _Optional[str] = ..., limit: _Optional[int] = ...) -> None: ...
 
 class GameResultRow(_message.Message):
-    __slots__ = ("game", "level", "steps", "par", "mistakes", "duration_ms", "first_ms", "stars", "created_at")
+    __slots__ = ("game", "level", "steps", "par", "mistakes", "duration_ms", "first_ms", "stars", "created_at", "detail")
     GAME_FIELD_NUMBER: _ClassVar[int]
     LEVEL_FIELD_NUMBER: _ClassVar[int]
     STEPS_FIELD_NUMBER: _ClassVar[int]
@@ -1367,6 +1409,7 @@ class GameResultRow(_message.Message):
     FIRST_MS_FIELD_NUMBER: _ClassVar[int]
     STARS_FIELD_NUMBER: _ClassVar[int]
     CREATED_AT_FIELD_NUMBER: _ClassVar[int]
+    DETAIL_FIELD_NUMBER: _ClassVar[int]
     game: str
     level: int
     steps: int
@@ -1376,13 +1419,86 @@ class GameResultRow(_message.Message):
     first_ms: int
     stars: int
     created_at: str
-    def __init__(self, game: _Optional[str] = ..., level: _Optional[int] = ..., steps: _Optional[int] = ..., par: _Optional[int] = ..., mistakes: _Optional[int] = ..., duration_ms: _Optional[int] = ..., first_ms: _Optional[int] = ..., stars: _Optional[int] = ..., created_at: _Optional[str] = ...) -> None: ...
+    detail: FocusDetail
+    def __init__(self, game: _Optional[str] = ..., level: _Optional[int] = ..., steps: _Optional[int] = ..., par: _Optional[int] = ..., mistakes: _Optional[int] = ..., duration_ms: _Optional[int] = ..., first_ms: _Optional[int] = ..., stars: _Optional[int] = ..., created_at: _Optional[str] = ..., detail: _Optional[_Union[FocusDetail, _Mapping]] = ...) -> None: ...
 
 class GameResultList(_message.Message):
     __slots__ = ("values",)
     VALUES_FIELD_NUMBER: _ClassVar[int]
     values: _containers.RepeatedCompositeFieldContainer[GameResultRow]
     def __init__(self, values: _Optional[_Iterable[_Union[GameResultRow, _Mapping]]] = ...) -> None: ...
+
+class PuzzleTally(_message.Message):
+    __slots__ = ("type", "right", "total")
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    RIGHT_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_FIELD_NUMBER: _ClassVar[int]
+    type: str
+    right: int
+    total: int
+    def __init__(self, type: _Optional[str] = ..., right: _Optional[int] = ..., total: _Optional[int] = ...) -> None: ...
+
+class FamilyGame(_message.Message):
+    __slots__ = ("game", "opponent", "level", "result", "rank", "players", "puzzles", "moves", "captured", "lost", "hints", "undos", "duration_ms", "think_ms", "created_at", "choices", "good_choices")
+    GAME_FIELD_NUMBER: _ClassVar[int]
+    OPPONENT_FIELD_NUMBER: _ClassVar[int]
+    LEVEL_FIELD_NUMBER: _ClassVar[int]
+    RESULT_FIELD_NUMBER: _ClassVar[int]
+    RANK_FIELD_NUMBER: _ClassVar[int]
+    PLAYERS_FIELD_NUMBER: _ClassVar[int]
+    PUZZLES_FIELD_NUMBER: _ClassVar[int]
+    MOVES_FIELD_NUMBER: _ClassVar[int]
+    CAPTURED_FIELD_NUMBER: _ClassVar[int]
+    LOST_FIELD_NUMBER: _ClassVar[int]
+    HINTS_FIELD_NUMBER: _ClassVar[int]
+    UNDOS_FIELD_NUMBER: _ClassVar[int]
+    DURATION_MS_FIELD_NUMBER: _ClassVar[int]
+    THINK_MS_FIELD_NUMBER: _ClassVar[int]
+    CREATED_AT_FIELD_NUMBER: _ClassVar[int]
+    CHOICES_FIELD_NUMBER: _ClassVar[int]
+    GOOD_CHOICES_FIELD_NUMBER: _ClassVar[int]
+    game: str
+    opponent: str
+    level: str
+    result: str
+    rank: int
+    players: int
+    puzzles: _containers.RepeatedCompositeFieldContainer[PuzzleTally]
+    moves: int
+    captured: int
+    lost: int
+    hints: int
+    undos: int
+    duration_ms: int
+    think_ms: int
+    created_at: str
+    choices: int
+    good_choices: int
+    def __init__(self, game: _Optional[str] = ..., opponent: _Optional[str] = ..., level: _Optional[str] = ..., result: _Optional[str] = ..., rank: _Optional[int] = ..., players: _Optional[int] = ..., puzzles: _Optional[_Iterable[_Union[PuzzleTally, _Mapping]]] = ..., moves: _Optional[int] = ..., captured: _Optional[int] = ..., lost: _Optional[int] = ..., hints: _Optional[int] = ..., undos: _Optional[int] = ..., duration_ms: _Optional[int] = ..., think_ms: _Optional[int] = ..., created_at: _Optional[str] = ..., choices: _Optional[int] = ..., good_choices: _Optional[int] = ...) -> None: ...
+
+class SaveFamilyGameRequest(_message.Message):
+    __slots__ = ("child_id", "result")
+    CHILD_ID_FIELD_NUMBER: _ClassVar[int]
+    RESULT_FIELD_NUMBER: _ClassVar[int]
+    child_id: int
+    result: FamilyGame
+    def __init__(self, child_id: _Optional[int] = ..., result: _Optional[_Union[FamilyGame, _Mapping]] = ...) -> None: ...
+
+class ListFamilyGamesRequest(_message.Message):
+    __slots__ = ("child_id", "game", "limit")
+    CHILD_ID_FIELD_NUMBER: _ClassVar[int]
+    GAME_FIELD_NUMBER: _ClassVar[int]
+    LIMIT_FIELD_NUMBER: _ClassVar[int]
+    child_id: int
+    game: str
+    limit: int
+    def __init__(self, child_id: _Optional[int] = ..., game: _Optional[str] = ..., limit: _Optional[int] = ...) -> None: ...
+
+class FamilyGameList(_message.Message):
+    __slots__ = ("values",)
+    VALUES_FIELD_NUMBER: _ClassVar[int]
+    values: _containers.RepeatedCompositeFieldContainer[FamilyGame]
+    def __init__(self, values: _Optional[_Iterable[_Union[FamilyGame, _Mapping]]] = ...) -> None: ...
 
 class CalendarRequest(_message.Message):
     __slots__ = ("child_id", "month")

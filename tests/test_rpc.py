@@ -75,7 +75,7 @@ def client():
 
 
 def test_every_rpc_has_a_handler():
-    assert len(SERVICE.methods) == 33
+    assert len(SERVICE.methods) == 35
 
 
 def test_login_over_grpc_web(client):
@@ -173,6 +173,12 @@ def test_rpc_matches_rest(make_parent):
                answers=[str(q["answer"]) for q in pattern_questions(1)], duration_ms=30000, first_ms=2000)
     assert game["stars"] == 3
 
+    # Permainan bersama: satu catur melawan bot.
+    chess = rpc(c, "SaveFamilyGame", child_id=child, result={
+        "game": "catur", "opponent": "bot", "level": "mudah", "result": "menang", "rank": 1, "players": 2,
+        "moves": 20, "captured": 12, "lost": 3, "hints": 1, "undos": 0, "duration_ms": 300000, "think_ms": 120000})
+    assert chess["captured"] == 12 and chess["puzzles"] == []
+
     base = f"/api/children/{child}"
     pairs = [
         ("Me", {}, "/api/auth/me"),
@@ -195,6 +201,7 @@ def test_rpc_matches_rest(make_parent):
          f"{base}/school/attempts?grade=1&subject=bahasa"),
         ("GetGames", {"child_id": child}, f"{base}/games"),
         ("ListGameResults", {"child_id": child, "game": "pola"}, f"{base}/games/results?game=pola"),
+        ("ListFamilyGames", {"child_id": child}, f"{base}/family-games"),
         ("GetCalendar", {"child_id": child}, f"{base}/calendar"),
         ("GetCalendar", {"child_id": child, "month": "2026-02"}, f"{base}/calendar?month=2026-02"),
     ]
