@@ -1241,19 +1241,27 @@ class PatternQuestionList(_message.Message):
     values: _containers.RepeatedCompositeFieldContainer[PatternQuestion]
     def __init__(self, values: _Optional[_Iterable[_Union[PatternQuestion, _Mapping]]] = ...) -> None: ...
 
+class WordList(_message.Message):
+    __slots__ = ("values",)
+    VALUES_FIELD_NUMBER: _ClassVar[int]
+    values: _containers.RepeatedCompositeFieldContainer[StringList]
+    def __init__(self, values: _Optional[_Iterable[_Union[StringList, _Mapping]]] = ...) -> None: ...
+
 class GameLevel(_message.Message):
-    __slots__ = ("number", "questions", "grid", "hint", "par")
+    __slots__ = ("number", "questions", "grid", "hint", "par", "words")
     NUMBER_FIELD_NUMBER: _ClassVar[int]
     QUESTIONS_FIELD_NUMBER: _ClassVar[int]
     GRID_FIELD_NUMBER: _ClassVar[int]
     HINT_FIELD_NUMBER: _ClassVar[int]
     PAR_FIELD_NUMBER: _ClassVar[int]
+    WORDS_FIELD_NUMBER: _ClassVar[int]
     number: int
     questions: PatternQuestionList
     grid: StringList
     hint: str
     par: int
-    def __init__(self, number: _Optional[int] = ..., questions: _Optional[_Union[PatternQuestionList, _Mapping]] = ..., grid: _Optional[_Union[StringList, _Mapping]] = ..., hint: _Optional[str] = ..., par: _Optional[int] = ...) -> None: ...
+    words: WordList
+    def __init__(self, number: _Optional[int] = ..., questions: _Optional[_Union[PatternQuestionList, _Mapping]] = ..., grid: _Optional[_Union[StringList, _Mapping]] = ..., hint: _Optional[str] = ..., par: _Optional[int] = ..., words: _Optional[_Union[WordList, _Mapping]] = ...) -> None: ...
 
 class Chapter(_message.Message):
     __slots__ = ("title", "about", "levels")
@@ -1375,3 +1383,37 @@ class GameResultList(_message.Message):
     VALUES_FIELD_NUMBER: _ClassVar[int]
     values: _containers.RepeatedCompositeFieldContainer[GameResultRow]
     def __init__(self, values: _Optional[_Iterable[_Union[GameResultRow, _Mapping]]] = ...) -> None: ...
+
+class CalendarRequest(_message.Message):
+    __slots__ = ("child_id", "month")
+    CHILD_ID_FIELD_NUMBER: _ClassVar[int]
+    MONTH_FIELD_NUMBER: _ClassVar[int]
+    child_id: int
+    month: str
+    def __init__(self, child_id: _Optional[int] = ..., month: _Optional[str] = ...) -> None: ...
+
+class CalendarDay(_message.Message):
+    __slots__ = ("date", "learn_ms", "play_ms", "learn_count", "play_count")
+    DATE_FIELD_NUMBER: _ClassVar[int]
+    LEARN_MS_FIELD_NUMBER: _ClassVar[int]
+    PLAY_MS_FIELD_NUMBER: _ClassVar[int]
+    LEARN_COUNT_FIELD_NUMBER: _ClassVar[int]
+    PLAY_COUNT_FIELD_NUMBER: _ClassVar[int]
+    date: str
+    learn_ms: int
+    play_ms: int
+    learn_count: int
+    play_count: int
+    def __init__(self, date: _Optional[str] = ..., learn_ms: _Optional[int] = ..., play_ms: _Optional[int] = ..., learn_count: _Optional[int] = ..., play_count: _Optional[int] = ...) -> None: ...
+
+class Calendar(_message.Message):
+    __slots__ = ("month", "today", "first_month", "days")
+    MONTH_FIELD_NUMBER: _ClassVar[int]
+    TODAY_FIELD_NUMBER: _ClassVar[int]
+    FIRST_MONTH_FIELD_NUMBER: _ClassVar[int]
+    DAYS_FIELD_NUMBER: _ClassVar[int]
+    month: str
+    today: str
+    first_month: str
+    days: _containers.RepeatedCompositeFieldContainer[CalendarDay]
+    def __init__(self, month: _Optional[str] = ..., today: _Optional[str] = ..., first_month: _Optional[str] = ..., days: _Optional[_Iterable[_Union[CalendarDay, _Mapping]]] = ...) -> None: ...

@@ -11,7 +11,7 @@ from sqlalchemy import Row, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from . import arithmetic_api, games_api, school_api, security
+from . import arithmetic_api, calendar_api, games_api, school_api, security
 from .arithmetic import STAGE_COUNT as ARITHMETIC_STAGE_COUNT
 from .arithmetic import completes_stage as completes_arithmetic_stage
 from .arithmetic import time_limits as arithmetic_time_limits
@@ -60,6 +60,7 @@ app = FastAPI(title="Portal Belajar", lifespan=lifespan)
 app.include_router(arithmetic_api.router)
 app.include_router(school_api.router)
 app.include_router(games_api.router)
+app.include_router(calendar_api.router)
 
 
 @app.exception_handler(RequestValidationError)

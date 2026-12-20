@@ -5,7 +5,10 @@ from sqlalchemy.orm import Session
 from . import security
 from .database import get_db
 from .deps import owned_child
-from .games import GAMES, GRID_GAMES, catalog, par, pattern_questions, pattern_stars, play, stars
+from .games import (
+    GAMES, GRID_GAMES, MAX_KEYS, TYPING_GAMES, catalog, par, pattern_questions, pattern_stars, play, stars, to_type,
+    type_word, typing_items, typing_stars,
+)
 from .models import Child, GameResult, LoginSession
 from .schemas import GameResultIn
 
@@ -56,6 +59,17 @@ def save_result(
             raise HTTPException(422, "Langkahnya belum menyelesaikan level ini.")
         steps, best, mistakes = result["steps"], par(data.level, game), result["bumps"]
         earned = stars(data.level, steps, game)
+    elif game in TYPING_GAMES:
+        words = [to_type(word, shown) for _, word, shown in typing_items(game, data.level)]
+        if not data.answers or len(data.answers) != len(words) or any(len(keys) > MAX_KEYS for keys in data.answers):
+            raise HTTPException(422, "Semua gambar harus diketik namanya.")
+        typed = [type_word(word, keys.lower()) for word, keys in zip(words, data.answers)]
+        if not all(t["ok"] for t in typed):
+            raise HTTPException(422, "Ketikannya belum menyelesaikan level ini.")
+        steps = sum(t["keys"] for t in typed)  # semua tekanan tombol
+        best = sum(map(len, words))  # banyaknya huruf yang harus diketik
+        mistakes = sum(t["mistakes"] for t in typed)
+        earned = typing_stars(mistakes)
     else:
         questions = pattern_questions(data.level)
         if not data.answers or len(data.answers) != len(questions):

@@ -75,7 +75,7 @@ def client():
 
 
 def test_every_rpc_has_a_handler():
-    assert len(SERVICE.methods) == 32
+    assert len(SERVICE.methods) == 33
 
 
 def test_login_over_grpc_web(client):
@@ -195,6 +195,8 @@ def test_rpc_matches_rest(make_parent):
          f"{base}/school/attempts?grade=1&subject=bahasa"),
         ("GetGames", {"child_id": child}, f"{base}/games"),
         ("ListGameResults", {"child_id": child, "game": "pola"}, f"{base}/games/results?game=pola"),
+        ("GetCalendar", {"child_id": child}, f"{base}/calendar"),
+        ("GetCalendar", {"child_id": child, "month": "2026-02"}, f"{base}/calendar?month=2026-02"),
     ]
     # Pemanasan diacak, jadi yang dibandingkan hanya bentuknya.
     warm = rpc(c, "GetWarmUp", child_id=child)["items"]

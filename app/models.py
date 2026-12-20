@@ -240,6 +240,7 @@ class GameResult(Base):
     game: Mapped[str] = mapped_column(String(20))
     level: Mapped[int]
     # kelinci: tekanan panah, langkah tercepat, dan tabrakan. pola: soal, soal, dan jawaban pertama yang salah.
+    # ketik: tekanan tombol, banyaknya huruf, dan huruf yang salah.
     blocks: Mapped[int]
     par: Mapped[int | None]
     mistakes: Mapped[int | None]

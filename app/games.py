@@ -261,6 +261,151 @@ def pattern_stars(mistakes: int) -> int:
     return 3 if mistakes == 0 else 2 if mistakes == 1 else 1
 
 
+# ---------- Ketik nama gambar ----------
+# Anak melihat gambar, lalu mengetik nama gambarnya huruf demi huruf. Huruf yang salah tidak masuk ke kotak
+# dan dihitung sebagai kesalahan. Aturannya harus sama dengan typeKey() di FE/src/games.js.
+
+MAX_KEYS = 200  # tekanan tombol paling banyak untuk satu kata
+
+# (gambar, kata) tiap level
+WORD_CHAPTERS = [
+    {
+        "title": "Kata pendek",
+        "about": "Tiga huruf saja.",
+        "levels": [
+            [("🔥", "api"), ("🚌", "bus"), ("🍰", "kue"), ("🍵", "teh")],
+            [("🍜", "mie"), ("👜", "tas"), ("⏰", "jam"), ("🍠", "ubi")],
+        ],
+    },
+    {
+        "title": "Empat huruf",
+        "about": "Benda dan hewan di sekitar kita.",
+        "levels": [
+            [("⚽", "bola"), ("📖", "buku"), ("🐟", "ikan"), ("🐴", "kuda")],
+            [("🐄", "sapi"), ("🥛", "susu"), ("🍞", "roti"), ("🍚", "nasi")],
+            [("🍎", "apel"), ("🦷", "gigi"), ("☕", "kopi"), ("🐔", "ayam")],
+            [("🦶", "kaki"), ("🐍", "ular"), ("🧢", "topi"), ("👁️", "mata")],
+        ],
+    },
+    {
+        "title": "Lima huruf",
+        "about": "Katanya makin panjang. Ucapkan pelan-pelan sambil mengetik.",
+        "levels": [
+            [("🚗", "mobil"), ("🌸", "bunga"), ("🏠", "rumah"), ("🔑", "kunci")],
+            [("🌙", "bulan"), ("🚢", "kapal"), ("🐜", "semut"), ("🍊", "jeruk")],
+            [("🍅", "tomat"), ("🐘", "gajah"), ("🦆", "bebek"), ("🐸", "katak")],
+            [("🐭", "tikus"), ("🍍", "nanas"), ("🎹", "piano"), ("🚀", "roket")],
+        ],
+    },
+    {
+        "title": "Kata panjang",
+        "about": "Enam huruf atau lebih.",
+        "levels": [
+            [("🐈", "kucing"), ("🍌", "pisang"), ("☂️", "payung"), ("🚲", "sepeda")],
+            [("🥕", "wortel"), ("🚆", "kereta"), ("🍇", "anggur"), ("🐒", "monyet")],
+            [("🐰", "kelinci"), ("🐯", "harimau"), ("✂️", "gunting"), ("✈️", "pesawat")],
+            [("🦒", "jerapah"), ("🍉", "semangka"), ("🌈", "pelangi"), ("☎️", "telepon")],
+        ],
+    },
+]
+WORD_LEVELS = [level for chapter in WORD_CHAPTERS for level in chapter["levels"]]
+
+
+# ---------- Huruf yang hilang ----------
+# Sama dengan Ketik nama gambar, tetapi sebagian huruf sudah tampil; anak mengetik huruf yang hilang saja.
+# "hidden": banyaknya huruf yang hilang, dari panjang kata. Huruf pertama selalu tampil bila ada yang tampil.
+
+MISSING_CHAPTERS = [
+    {
+        "title": "Satu huruf hilang",
+        "about": "Kata pendek, hanya satu huruf yang hilang.",
+        "hidden": lambda n: 1,
+        "levels": [
+            [("🦈", "hiu"), ("🍐", "pir"), ("🐷", "babi"), ("🍯", "madu")],
+            [("🐛", "ulat"), ("🧀", "keju"), ("👕", "baju"), ("🦌", "rusa")],
+            [("🍃", "daun"), ("🥝", "kiwi"), ("🦜", "beo"), ("🎁", "kado")],
+        ],
+    },
+    {
+        "title": "Dua huruf hilang",
+        "about": "Kata lima huruf, dua hurufnya hilang.",
+        "hidden": lambda n: 2,
+        "levels": [
+            [("🦁", "singa"), ("🐑", "domba"), ("🐊", "buaya"), ("🦓", "zebra")],
+            [("🐌", "siput"), ("🍋", "lemon"), ("🥚", "telur"), ("🧂", "garam")],
+            [("🛏️", "kasur"), ("🚪", "pintu"), ("💡", "lampu"), ("🎈", "balon")],
+            [("🌳", "pohon"), ("🌊", "ombak"), ("❄️", "salju"), ("🎸", "gitar")],
+        ],
+    },
+    {
+        "title": "Setengah hilang",
+        "about": "Separuh hurufnya hilang. Ucapkan katanya pelan-pelan.",
+        "hidden": lambda n: (n + 1) // 2,
+        "levels": [
+            [("🦊", "rubah"), ("🐨", "koala"), ("⚡", "petir"), ("🐝", "lebah")],
+            [("🐙", "gurita"), ("🐦", "burung"), ("🥭", "mangga"), ("🥥", "kelapa")],
+            [("🌽", "jagung"), ("⛰️", "gunung"), ("👖", "celana"), ("👟", "sepatu")],
+        ],
+    },
+    {
+        "title": "Hampir semua hilang",
+        "about": "Kata panjang, hanya huruf pertama yang tampil.",
+        "hidden": lambda n: n - 1,
+        "levels": [
+            [("🥔", "kentang"), ("🍪", "biskuit"), ("⭐", "bintang"), ("🐧", "penguin")],
+            [("🐻", "beruang"), ("🥁", "gendang"), ("🐐", "kambing"), ("🦀", "kepiting")],
+            [("☀️", "matahari"), ("🐺", "serigala"), ("👓", "kacamata"), ("📺", "televisi")],
+        ],
+    },
+]
+MISSING_LEVELS = []
+for chapter in MISSING_CHAPTERS:
+    hidden = chapter.pop("hidden")
+    for items in chapter["levels"]:
+        level = []
+        for picture, word in items:
+            rng = random.Random(f"{word}-{len(MISSING_LEVELS)}")  # selalu sama, supaya server bisa memeriksa
+            gone = set(rng.sample(range(1, len(word)), hidden(len(word))))
+            level.append((picture, word, "".join("_" if i in gone else ch for i, ch in enumerate(word))))
+        MISSING_LEVELS.append(level)
+    chapter["levels"] = MISSING_LEVELS[-len(chapter["levels"]):]
+
+
+def typing_items(game: str, number: int) -> list[tuple[str, str, str]]:
+    """(gambar, kata, tampilan) tiap soal Ketik nama gambar atau Huruf yang hilang. Di tampilan, _ adalah huruf
+    yang harus diketik; Ketik nama gambar menyembunyikan semua huruf."""
+    if game == "hilang":
+        return MISSING_LEVELS[number - 1]
+    return [(picture, word, "_" * len(word)) for picture, word in WORD_LEVELS[number - 1]]
+
+
+def to_type(word: str, shown: str) -> str:
+    """Huruf yang harus diketik, berurutan dari kiri."""
+    return "".join(ch for ch, mark in zip(word, shown) if mark == "_")
+
+
+TYPING_GAMES = ("ketik", "hilang")  # dimainkan dengan mengetik huruf, memakai type_word()
+
+
+def type_word(word: str, keys: str) -> dict:
+    """Jalankan tekanan tombol anak untuk satu kata. Huruf yang benar mengisi kotak berikutnya, yang salah
+    dihitung sebagai kesalahan. Hasilnya {"ok", "keys", "mistakes"}; ok bila kata selesai tepat di tekanan terakhir."""
+    filled = mistakes = 0
+    for i, key in enumerate(keys):
+        if key == word[filled]:
+            filled += 1
+            if filled == len(word):
+                return {"ok": i == len(keys) - 1, "keys": len(keys), "mistakes": mistakes}
+        else:
+            mistakes += 1
+    return {"ok": False, "keys": len(keys), "mistakes": mistakes}
+
+
+def typing_stars(mistakes: int) -> int:
+    """3 bintang tanpa salah, 2 bila salah paling banyak 2 huruf, selain itu 1."""
+    return 3 if mistakes == 0 else 2 if mistakes <= 2 else 1
+
+
 GAMES = {
     "pola": {
         "title": "Lanjutkan pola",
@@ -312,6 +457,40 @@ GAMES = {
         "chapters": CHAPTERS,
         "levels": LEVELS,
     },
+    "ketik": {
+        "title": "Ketik nama gambar",
+        "about": "Lihat gambarnya, lalu ketik namanya huruf demi huruf.",
+        "goal": "Ketik nama gambar dengan huruf yang tepat, secepat dan seteliti mungkin.",
+        "how": [
+            ["🖼️", "Lihat gambarnya. Ada kotak kosong di bawahnya, satu kotak untuk satu huruf."],
+            ["⌨️", "Ketik hurufnya di keyboard. Di HP atau tablet, ketuk kotaknya supaya keyboard muncul."],
+            ["🔔", "Huruf benar berbunyi ting dan masuk ke kotak. Huruf salah berbunyi tetot dan dihitung salah."],
+            ["⭐", "Ada 4 gambar tiap level. Tanpa salah satu huruf pun, bintangnya penuh."],
+        ],
+        "benefit": "Melatih mengenal huruf, mengeja, dan menghubungkan bunyi kata dengan tulisannya. "
+        "Di Perkembangan terlihat ketepatan huruf, banyaknya salah, dan kecepatan mengetik. "
+        "Ajak anak mengucapkan nama gambarnya dulu, lalu mengeja pelan-pelan: k-u-e, kue.",
+        "example": "🍰-k-u-e",
+        "chapters": WORD_CHAPTERS,
+        "levels": WORD_LEVELS,
+    },
+    "hilang": {
+        "title": "Huruf yang hilang",
+        "about": "Lengkapi nama gambar yang sebagian hurufnya hilang.",
+        "goal": "Lihat gambar dan hurufnya, lalu ketik huruf yang hilang sampai kata lengkap.",
+        "how": [
+            ["🖼️", "Lihat gambarnya. Di bawahnya ada nama gambar, tetapi ada kotak yang kosong."],
+            ["⌨️", "Ketik huruf yang hilang, dari kiri ke kanan. Di HP atau tablet, ketuk kotaknya supaya keyboard muncul."],
+            ["🔔", "Huruf benar berbunyi ting dan masuk ke kotak. Huruf salah berbunyi tetot dan dihitung salah."],
+            ["📈", "Makin tinggi levelnya, makin banyak huruf yang hilang dan katanya makin panjang."],
+        ],
+        "benefit": "Melatih mendengar bunyi huruf di dalam kata dan mengeja, langkah sebelum anak bisa menulis kata "
+        "sendiri. Di Perkembangan terlihat ketepatan huruf, banyaknya salah, dan kecepatannya. "
+        "Ajak anak mengucapkan katanya pelan-pelan sambil menunjuk kotak yang kosong: ka-sur, huruf apa yang hilang?",
+        "example": "🦁-s-_-n-g-a",
+        "chapters": MISSING_CHAPTERS,
+        "levels": MISSING_LEVELS,
+    },
 }
 
 
@@ -329,6 +508,8 @@ def catalog(game: str) -> dict:
             number += 1
             if game in GRID_GAMES:
                 levels.append({**level, "number": number, "par": par(number, game)})
+            elif game in TYPING_GAMES:
+                levels.append({"number": number, "words": [list(item) for item in typing_items(game, number)]})
             else:
                 levels.append({"number": number, "questions": pattern_questions(number)})
         chapters.append({"title": chapter["title"], "about": chapter["about"], "levels": levels})

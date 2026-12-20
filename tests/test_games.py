@@ -1,4 +1,4 @@
-from app.games import CHAPTERS, GAMES, LEVELS, MAZE_LEVELS, PATTERN_LEVELS, maze, par, pattern_questions, play, stars
+from app.games import CHAPTERS, GAMES, LEVELS, MAZE_LEVELS, PATTERN_LEVELS, MISSING_LEVELS, WORD_LEVELS, maze, par, pattern_questions, play, stars, to_type, type_word
 
 
 def add_child(client):
@@ -31,7 +31,7 @@ def test_levels_unlock_and_results_are_checked(make_parent):
     c = make_parent("ayah")
     child = add_child(c)
     games = c.get(url(child)).json()["games"]
-    assert [g["id"] for g in games] == ["pola", "labirin", "kelinci"]
+    assert [g["id"] for g in games] == ["pola", "labirin", "kelinci", "ketik", "hilang"]
     game = games[2]
     assert game["unlocked"] == 1 and game["best"] == {} and game["goal"] and len(game["how"]) == 4 and game["benefit"]
     assert game["chapters"][0]["levels"][0] == {**LEVELS[0], "number": 1, "par": 2}
@@ -108,3 +108,64 @@ def test_maze_results(make_parent):
     saved = c.post(url(child, "/labirin/results"), json=body).json()
     assert (saved["steps"], saved["par"], saved["mistakes"], saved["stars"]) == (5, 4, 1, 2)
     assert c.get(url(child, "/results?game=labirin")).json()[0]["game"] == "labirin"
+
+
+def test_typing_words_are_simple():
+    assert len(WORD_LEVELS) == 14 and all(len(level) == 4 for level in WORD_LEVELS)
+    words = [w for level in WORD_LEVELS for _, w in level]
+    assert len(set(words)) == len(words) and all(w.isalpha() and w.islower() for w in words)
+    lengths = [max(len(w) for _, w in level) for level in WORD_LEVELS]
+    assert lengths == sorted(lengths)  # makin panjang
+
+
+def test_type_word_follows_the_rules():
+    assert type_word("kue", "kue") == {"ok": True, "keys": 3, "mistakes": 0}
+    assert type_word("kue", "kxuue") == {"ok": True, "keys": 5, "mistakes": 2}  # huruf salah tidak mengisi kotak
+    assert type_word("kue", "ku")["ok"] is False
+    assert type_word("kue", "kuex")["ok"] is False  # tidak ada tombol sesudah kata selesai
+
+
+def test_typing_results(make_parent):
+    c = make_parent("ayah")
+    child = add_child(c)
+    game = c.get(url(child)).json()["games"][3]
+    assert game["id"] == "ketik" and game["chapters"][0]["levels"][0]["words"][0] == ["🔥", "api", "___"]
+    save = lambda level, answers: c.post(
+        url(child, "/ketik/results"), json={"level": level, "answers": answers, "duration_ms": 20000, "first_ms": 1500}
+    )
+    right = ["api", "bus", "kue", "teh"]
+    assert save(1, right[:3]).status_code == 422
+    assert save(1, ["ap", *right[1:]]).status_code == 422
+    assert save(2, right).status_code == 409
+    saved = save(1, ["aopi", "bus", "kxyue", "teh"]).json()
+    assert saved == {"stars": 1, "best": 1, "next_level": 2, "unlocked": 2, "steps": 15, "par": 12, "mistakes": 3}
+    assert save(1, ["API", *right[1:]]).json()["stars"] == 3  # huruf besar sama dengan huruf kecil
+    rows = c.get(url(child, "/results?game=ketik")).json()
+    assert [(r["steps"], r["par"], r["mistakes"]) for r in rows] == [(12, 12, 0), (15, 12, 3)]
+
+
+def test_missing_letters_get_harder():
+    assert len(MISSING_LEVELS) == 13 and all(len(level) == 4 for level in MISSING_LEVELS)
+    words = [w for level in MISSING_LEVELS for _, w, _ in level]
+    assert len(set(words)) == len(words) and all(w.isalpha() and w.islower() for w in words)
+    for level in MISSING_LEVELS:
+        for _, word, shown in level:
+            assert len(shown) == len(word) and shown[0] == word[0] and "_" in shown  # huruf pertama selalu tampil
+            assert all(m in ("_", ch) for m, ch in zip(shown, word))
+    hidden = [sum(s.count("_") for _, _, s in level) for level in MISSING_LEVELS]
+    assert hidden[0] == 4 and hidden[-1] == 4 * 7 and hidden == sorted(hidden)  # makin banyak yang hilang
+    assert to_type("kasur", "k__ur") == "as"
+
+
+def test_missing_results(make_parent):
+    c = make_parent("ayah")
+    child = add_child(c)
+    game = c.get(url(child)).json()["games"][4]
+    assert game["id"] == "hilang" and game["chapters"][0]["levels"][0]["words"] == [list(x) for x in MISSING_LEVELS[0]]
+    right = [to_type(w, s) for _, w, s in MISSING_LEVELS[0]]  # satu huruf tiap kata
+    save = lambda answers: c.post(
+        url(child, "/hilang/results"), json={"level": 1, "answers": answers, "duration_ms": 9000, "first_ms": 1200}
+    )
+    assert save(["x", *right[1:]]).status_code == 422
+    saved = save(["q" + right[0], *right[1:]]).json()
+    assert (saved["stars"], saved["steps"], saved["par"], saved["mistakes"]) == (2, 5, 4, 1)

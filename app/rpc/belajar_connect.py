@@ -113,6 +113,9 @@ class Belajar(Protocol):
     async def list_game_results(self, request: app_dot_rpc_dot_belajar__pb2.ListGameResultsRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.GameResultList:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
+    async def get_calendar(self, request: app_dot_rpc_dot_belajar__pb2.CalendarRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.Calendar:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+
 
 class BelajarASGIApplication(ConnectASGIApplication[Belajar]):
     def __init__(self, service: Belajar | AsyncGenerator[Belajar], *, interceptors: Iterable[Interceptor]=(), read_max_bytes: int | None = None, compressions: Iterable[Compression] | None = None) -> None:
@@ -438,6 +441,16 @@ class BelajarASGIApplication(ConnectASGIApplication[Belajar]):
                         idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
                     ),
                     function=svc.list_game_results,
+                ),
+                "/belajar.v1.Belajar/GetCalendar": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetCalendar",
+                        service_name="belajar.v1.Belajar",
+                        input=app_dot_rpc_dot_belajar__pb2.CalendarRequest,
+                        output=app_dot_rpc_dot_belajar__pb2.Calendar,
+                        idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
+                    ),
+                    function=svc.get_calendar,
                 ),
             },
             interceptors=interceptors,
@@ -1136,6 +1149,28 @@ class BelajarClient(ConnectClient):
             use_get=use_get,
         )
 
+    async def get_calendar(
+        self,
+        request: app_dot_rpc_dot_belajar__pb2.CalendarRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+        use_get: bool = False,
+    ) -> app_dot_rpc_dot_belajar__pb2.Calendar:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetCalendar",
+                service_name="belajar.v1.Belajar",
+                input=app_dot_rpc_dot_belajar__pb2.CalendarRequest,
+                output=app_dot_rpc_dot_belajar__pb2.Calendar,
+                idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+            use_get=use_get,
+        )
+
 
 class BelajarSync(Protocol):
     def register(self, request: app_dot_rpc_dot_belajar__pb2.Credentials, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.User:
@@ -1201,6 +1236,8 @@ class BelajarSync(Protocol):
     def save_game_result(self, request: app_dot_rpc_dot_belajar__pb2.SaveGameResultRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.GameSaved:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
     def list_game_results(self, request: app_dot_rpc_dot_belajar__pb2.ListGameResultsRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.GameResultList:
+        raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
+    def get_calendar(self, request: app_dot_rpc_dot_belajar__pb2.CalendarRequest, ctx: RequestContext) -> app_dot_rpc_dot_belajar__pb2.Calendar:
         raise ConnectError(Code.UNIMPLEMENTED, "Not implemented")
 
 
@@ -1527,6 +1564,16 @@ class BelajarWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
                     ),
                     function=service.list_game_results,
+                ),
+                "/belajar.v1.Belajar/GetCalendar": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetCalendar",
+                        service_name="belajar.v1.Belajar",
+                        input=app_dot_rpc_dot_belajar__pb2.CalendarRequest,
+                        output=app_dot_rpc_dot_belajar__pb2.Calendar,
+                        idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
+                    ),
+                    function=service.get_calendar,
                 ),
             },
             interceptors=interceptors,
@@ -2218,6 +2265,28 @@ class BelajarClientSync(ConnectClientSync):
                 service_name="belajar.v1.Belajar",
                 input=app_dot_rpc_dot_belajar__pb2.ListGameResultsRequest,
                 output=app_dot_rpc_dot_belajar__pb2.GameResultList,
+                idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+            use_get=use_get,
+        )
+
+    def get_calendar(
+        self,
+        request: app_dot_rpc_dot_belajar__pb2.CalendarRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+        use_get: bool = False,
+    ) -> app_dot_rpc_dot_belajar__pb2.Calendar:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetCalendar",
+                service_name="belajar.v1.Belajar",
+                input=app_dot_rpc_dot_belajar__pb2.CalendarRequest,
+                output=app_dot_rpc_dot_belajar__pb2.Calendar,
                 idempotency_level=IdempotencyLevel.NO_SIDE_EFFECTS,
             ),
             headers=headers,

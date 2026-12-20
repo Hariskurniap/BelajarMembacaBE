@@ -734,12 +734,18 @@ message PatternQuestionList {
   repeated PatternQuestion values = 1;
 }
 
+// Ketik nama gambar: [gambar, kata] tiap soal.
+message WordList {
+  repeated StringList values = 1;
+}
+
 message GameLevel {
   optional int32 number = 1;
   PatternQuestionList questions = 2;
   StringList grid = 3;
   optional string hint = 4;
   optional int32 par = 5;
+  WordList words = 6;
 }
 
 message Chapter {
@@ -805,6 +811,28 @@ message GameResultRow {
 
 message GameResultList {
   repeated GameResultRow values = 1;
+}
+
+// ---------- Kalender belajar ----------
+
+message CalendarRequest {
+  optional int32 child_id = 1;
+  optional string month = 2; // TTTT-BB, kosong = bulan ini
+}
+
+message CalendarDay {
+  optional string date = 1;
+  optional int32 learn_ms = 2;
+  optional int32 play_ms = 3;
+  optional int32 learn_count = 4;
+  optional int32 play_count = 5;
+}
+
+message Calendar {
+  optional string month = 1;
+  optional string today = 2;
+  optional string first_month = 3;
+  repeated CalendarDay days = 4;
 }
 
 // ---------- Layanan ----------
@@ -897,6 +925,11 @@ service Belajar {
   }
   rpc SaveGameResult(SaveGameResultRequest) returns (GameSaved);
   rpc ListGameResults(ListGameResultsRequest) returns (GameResultList) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Kalender belajar
+  rpc GetCalendar(CalendarRequest) returns (Calendar) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 }

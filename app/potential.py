@@ -150,7 +150,7 @@ def _habits(activities: Iterable[tuple[str, tuple, datetime, bool]], games: list
     # Berpikir dulu: level permainan peta tanpa banyak menabrak (hasil terakhir tiap level).
     last = {}
     for game, level, steps, par, mistakes in games:
-        if game in GAMES and game != "pola" and steps:
+        if game in GAMES and game not in ("pola", "ketik", "hilang") and steps:
             last[game, level] = mistakes
     calm = _dimension("berpikir_dulu", "Berpikir sebelum melangkah", "Permainan · level", sum(m <= CALM_BUMPS for m in last.values()), len(last), MIN_EVIDENCE, "level")
 
@@ -184,6 +184,7 @@ def _game_rows(games: Iterable[tuple[str, int, int, int, int]]):
     """
     Hasil terakhir tiap level permainan, dari (permainan, level, langkah, langkah tercepat, salah) urut lama ke baru.
     Mengembalikan (soal pola benar, soal pola, ketepatan langkah per level peta, kelebihan, kekurangan).
+    Ketik nama gambar dan Huruf yang hilang tidak termasuk: hasilnya masuk ke linguistik lewat _typing_rows.
     """
     last = {}
     for game, level, steps, par, mistakes in games:
@@ -193,6 +194,8 @@ def _game_rows(games: Iterable[tuple[str, int, int, int, int]]):
     planning = []  # 0..1 per level: langkah tercepat dibagi langkah anak
     per_game: dict[str, list[float]] = {}
     for (game, _), (steps, par, mistakes) in last.items():
+        if game in ("ketik", "hilang"):
+            continue
         if game == "pola":
             pattern_right += steps - mistakes
             pattern_total += steps
@@ -213,6 +216,31 @@ def _game_rows(games: Iterable[tuple[str, int, int, int, int]]):
         elif score < 70:
             weaknesses.append(row)
     return pattern_right, pattern_total, planning, strengths, weaknesses
+
+
+def _typing_rows(games: Iterable[tuple[str, int, int, int, int]]):
+    """
+    Hasil terakhir tiap level Ketik nama gambar dan Huruf yang hilang. Mengembalikan (huruf, tekanan tombol,
+    kelebihan, kekurangan); huruf dibagi tekanan tombol adalah ketepatan mengeja.
+    """
+    last = {}
+    for game, level, steps, par, mistakes in games:
+        if game in ("ketik", "hilang") and 1 <= level <= len(GAMES[game]["levels"]) and steps and par:
+            last[game, level] = (steps, par)
+    letters = sum(par for _, par in last.values())
+    keys = sum(steps for steps, _ in last.values())
+    strengths, weaknesses = [], []
+    for game in ("ketik", "hilang"):
+        mine = [v for (g, _), v in last.items() if g == game]
+        if len(mine) < MIN_SKILL_ANSWERS:
+            continue
+        score = _percent(sum(p for _, p in mine), sum(s for s, _ in mine))
+        row = {"text": f"Permainan {GAMES[game]['title']}", "detail": f"{score}% huruf tepat, {len(mine)} level", "score": score}
+        if score >= STRONG:
+            strengths.append(row)
+        elif score < 70:
+            weaknesses.append(row)
+    return letters, keys, strengths, weaknesses
 
 
 def build_potential(
@@ -253,14 +281,16 @@ def build_potential(
         {"text": f"Membaca “{r['text']}”", "detail": "sering diulang" if "diulang" in r["reasons"] else "lama berhenti" if "lama" in r["reasons"] else "belum tepat"}
         for r in syllables["focus"][:2]
     ]
+    letters, keys, typing_strong, typing_weak = _typing_rows(games)
     linguistic = _domain(
         [
             _dimension("ketepatan_membaca", "Ketepatan membaca", "Membaca", accurate, len(readings)),
             _dimension("kelancaran_membaca", "Kelancaran membaca", "Membaca", quick, timed),
             _dimension("bahasa", "Bahasa Indonesia", "Kelas 1–3", sum(language_answers), len(language_answers)),
+            _dimension("mengeja", "Mengeja kata", "Permainan", letters, keys, unit="huruf"),
         ],
-        language_strong[:2] + reading_strong + language_strong[2:],
-        reading_weak + language_weak,
+        language_strong[:2] + reading_strong + language_strong[2:] + typing_strong,
+        reading_weak + language_weak + typing_weak,
     )
 
     # ---------- Logika ----------

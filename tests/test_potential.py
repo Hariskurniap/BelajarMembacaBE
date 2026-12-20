@@ -49,7 +49,7 @@ def test_strong_language_and_weak_logic():
     report = build_potential(readings, NO_SYLLABLES, {"penjumlahan": addition}, school)
 
     ling = report["linguistik"]
-    assert [d["score"] for d in ling["dimensions"]] == [90, 90, 95]
+    assert [d["score"] for d in ling["dimensions"]] == [90, 90, 95, None]  # belum main Ketik nama gambar
     assert ling["score"] == 92 and ling["band"] == "mahir"
     assert ling["strengths"][0]["text"].startswith("Kelas 1 · ")
 
@@ -117,3 +117,18 @@ def test_endpoint_belongs_to_parent(make_parent):
     assert report["tendency"] is None and report["signals"] == []
     assert {d["evidence"] for d in report["logika"]["dimensions"]} == {0}
     assert make_parent("ibu").get(f"/api/children/{child}/potential").status_code == 404
+
+
+def test_typing_counts_toward_language_not_logic():
+    # Level 1 dimainkan ulang; yang dihitung hasil terakhir: 12 huruf dari 12 tombol, lalu 16 dari 20, 16 dari 16.
+    typing = [("ketik", 1, 30, 12, 18), ("ketik", 1, 12, 12, 0), ("ketik", 2, 20, 16, 4), ("ketik", 3, 16, 16, 0)]
+    missing = [("hilang", n, 8, 4, 4) for n in range(1, 4)]  # 12 huruf hilang dari 24 tombol
+    report = build_potential([], NO_SYLLABLES, {}, {}, typing + missing)
+    dims = {d["key"]: d for d in report["linguistik"]["dimensions"]}
+    assert dims["mengeja"]["score"] == 78 and dims["mengeja"]["evidence"] == 72 and dims["mengeja"]["unit"] == "huruf"
+    assert report["linguistik"]["strengths"][-1]["text"] == "Permainan Ketik nama gambar"
+    assert report["linguistik"]["weaknesses"][-1]["text"] == "Permainan Huruf yang hilang"
+    logic = {d["key"]: d for d in report["logika"]["dimensions"]}
+    assert logic["merencanakan_langkah"]["evidence"] == 0 and logic["mengenali_pola"]["evidence"] == 0
+    habits = {d["key"]: d for d in report["kebiasaan"]["dimensions"]}
+    assert habits["berpikir_dulu"]["evidence"] == 0  # salah huruf bukan menabrak

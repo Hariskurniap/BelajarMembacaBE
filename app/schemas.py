@@ -220,6 +220,6 @@ class SchoolSaved(BaseModel):
 class GameResultIn(BaseModel):
     level: int
     moves: list[Literal["atas", "bawah", "kiri", "kanan"]] | None = Field(default=None, min_length=1, max_length=500)  # kelinci
-    answers: list[str] | None = Field(default=None, max_length=20)  # pola: jawaban pertama tiap soal
+    answers: list[str] | None = Field(default=None, max_length=20)  # pola: jawaban pertama tiap soal. ketik: semua tombol yang ditekan tiap kata
     duration_ms: int = Field(ge=0, le=3_600_000)  # dari tampil sampai selesai
     first_ms: int = Field(ge=0, le=3_600_000)  # dari tampil sampai tekanan atau jawaban pertama

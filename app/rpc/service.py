@@ -19,7 +19,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from .. import arithmetic_api, games_api, main, school_api, security
+from .. import arithmetic_api, calendar_api, games_api, main, school_api, security
 from ..database import get_db
 from ..deps import owned_child
 from ..models import Child, LoginSession
@@ -291,6 +291,13 @@ def list_game_results(a: dict, c: Call):
     return games_api.results(c.child(a), c.db, a["game"], limit(a, 100, 500))
 
 
+# ---------- Kalender ----------
+
+
+def get_calendar(a: dict, c: Call):
+    return calendar_api.calendar(a["month"], c.child(a), c.db)
+
+
 HANDLERS: dict[str, Callable[[dict, Call], Any]] = {
     "Register": register,
     "Login": login,
@@ -324,6 +331,7 @@ HANDLERS: dict[str, Callable[[dict, Call], Any]] = {
     "GetGames": get_games,
     "SaveGameResult": save_game_result,
     "ListGameResults": list_game_results,
+    "GetCalendar": get_calendar,
 }
 
 
